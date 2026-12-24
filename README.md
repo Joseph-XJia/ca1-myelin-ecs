@@ -130,4 +130,4 @@ Some script names keep the figure numbers of the first version of the manuscript
 ## Licence and citation
 
 Copyright (c) 2026 Xin Jia, MIT licence (`LICENSE`). Third-party software and data keep their own licences (`THIRD_PARTY.md`). Please cite the paper and this
-repository (`CITATION.cff`).
+repository (`CITATION.cff`). Version 1.0.0 is archived on Zenodo: https://doi.org/10.5281/zenodo.25589050

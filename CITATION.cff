@@ -7,5 +7,6 @@ type: software
 authors:
   - {family-names: Jia, given-names: Xin}
 repository-code: "https://github.com/Joseph-XJia/ca1-myelin-ecs"
+doi: 10.5281/zenodo.25589050
 date-released: "2026-12-24"
 keywords: [myelin, extracellular space, hippocampus, lattice Boltzmann, homogenisation, NEURON]
