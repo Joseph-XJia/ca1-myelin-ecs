@@ -1,0 +1,279 @@
+{
+ "description": "two-cell model, fixed wrap counts (Part 3)",
+ "script": "run_s3_main.py",
+ "common": {
+  "NIMG_REV_CHAIN_FIT": "adjust",
+  "NIMG_REV_CHAIN_LENGTH_UM": "full",
+  "NIMG_REV_ECS_DATA_DIR": "data/extracellular_fraction/gap_20nm",
+  "NIMG_REV_HH_CELSIUS": "15",
+  "NIMG_REV_MECH1_ECS_ABSOLUTE_MAX_DILUTION": "0.6",
+  "NIMG_REV_PAIR_GEOMETRY": "initial",
+  "NIMG_REV_PAIR_RA": "35.4",
+  "NIMG_REV_PAIR_RELEASE_THRESHOLD_MV": "-20,-20",
+  "NIMG_REV_PAIR_SYN_WEIGHT_SCALE": "P-P:0.723,P-I:7.3717,I-P:0.9017,I-I:10.3963",
+  "NIMG_REV_PYR_NODE_BOOST": "1",
+  "NIMG_REV_PYR_NODE_GNABAR_BASE": "0.12"
+ },
+ "arms": {
+  "baseline": {
+   "conn": "ALL",
+   "pyramidal_wraps": "2,3,4,5,6,8,10,12,14,16",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {},
+   "note": ""
+  },
+  "gap_38nm": {
+   "conn": "ALL",
+   "pyramidal_wraps": "2,3,4,5,6,8,10,12,14,16",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {
+    "NIMG_REV_ECS_DATA_DIR": "data/extracellular_fraction/gap_38nm"
+   },
+   "note": "NIMG_REV_ECS_DATA_DIR=data/extracellular_fraction/gap_38nm"
+  },
+  "axial_resistivity_100": {
+   "conn": "ALL",
+   "pyramidal_wraps": "2,3,4,5,6,8,10,12,14,16",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {
+    "NIMG_REV_PAIR_RA": "100"
+   },
+   "note": "NIMG_REV_PAIR_RA=100"
+  },
+  "axon_chain_100um": {
+   "conn": "ALL",
+   "pyramidal_wraps": "2,3,4,5,6,8,10,12,14,16",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {
+    "NIMG_REV_CHAIN_FIT": "truncate",
+    "NIMG_REV_CHAIN_LENGTH_UM": "100"
+   },
+   "unset": [
+    "NIMG_REV_PYR_NODE_BOOST",
+    "NIMG_REV_PYR_NODE_GNABAR_BASE"
+   ],
+   "note": "NIMG_REV_CHAIN_FIT=truncate, NIMG_REV_CHAIN_LENGTH_UM=100; without NIMG_REV_PYR_NODE_BOOST, NIMG_REV_PYR_NODE_GNABAR_BASE"
+  },
+  "uniform_resting_potential": {
+   "conn": "ALL",
+   "pyramidal_wraps": "2,3,4,5,6,8,10,12,14,16",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {
+    "NIMG_REV_PAIR_VREST_SPATIAL": "0"
+   },
+   "note": "NIMG_REV_PAIR_VREST_SPATIAL=0"
+  },
+  "ipsp_shift_linear": {
+   "conn": "I-P,I-I",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {
+    "NIMG_REV_PAIR_IPSP_EREV": "layer"
+   },
+   "note": "NIMG_REV_PAIR_IPSP_EREV=layer"
+  },
+  "tolerance_1e-4": {
+   "conn": "P-P,I-P",
+   "pyramidal_wraps": "3,4,5,6,8,16",
+   "interneuron_wraps": "5,6,7,8",
+   "env": {
+    "NIMG_REV_PAIR_CVODE_ATOL": "1e-4"
+   },
+   "note": "NIMG_REV_PAIR_CVODE_ATOL=1e-4"
+  },
+  "tolerance_1e-5": {
+   "conn": "P-P,I-P",
+   "pyramidal_wraps": "3,4,5,6,8,16",
+   "interneuron_wraps": "5,6,7,8",
+   "env": {
+    "NIMG_REV_PAIR_CVODE_ATOL": "1e-5"
+   },
+   "note": "NIMG_REV_PAIR_CVODE_ATOL=1e-5"
+  },
+  "sodium_x0.5": {
+   "conn": "P-P",
+   "pyramidal_wraps": "3,4,5,6,8,16",
+   "env": {
+    "NIMG_REV_PYR_NODE_GNABAR_BASE": "0.06"
+   },
+   "note": "NIMG_REV_PYR_NODE_GNABAR_BASE=0.06"
+  },
+  "sodium_x0.75": {
+   "conn": "P-P",
+   "pyramidal_wraps": "3,4,5,6,8,16",
+   "env": {
+    "NIMG_REV_PYR_NODE_GNABAR_BASE": "0.09"
+   },
+   "note": "NIMG_REV_PYR_NODE_GNABAR_BASE=0.09"
+  },
+  "sodium_x1.25": {
+   "conn": "P-P",
+   "pyramidal_wraps": "3,4,5,6,8,16",
+   "env": {
+    "NIMG_REV_PYR_NODE_GNABAR_BASE": "0.15"
+   },
+   "note": "NIMG_REV_PYR_NODE_GNABAR_BASE=0.15"
+  },
+  "sodium_x1.5": {
+   "conn": "P-P",
+   "pyramidal_wraps": "3,4,5,6,8,16",
+   "env": {
+    "NIMG_REV_PYR_NODE_GNABAR_BASE": "0.18"
+   },
+   "note": "NIMG_REV_PYR_NODE_GNABAR_BASE=0.18"
+  },
+  "index_exponent_0": {
+   "conn": "P-P,I-P",
+   "pyramidal_wraps": "2,3,4,5,6,8,10,12,14,16",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {
+    "NIMG_REV_QD_IOTA_EXPONENT": "0"
+   },
+   "note": "NIMG_REV_QD_IOTA_EXPONENT=0"
+  },
+  "index_exponent_0.5": {
+   "conn": "P-P,I-P",
+   "pyramidal_wraps": "2,3,4,5,6,8,10,12,14,16",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {
+    "NIMG_REV_QD_IOTA_EXPONENT": "0.5"
+   },
+   "note": "NIMG_REV_QD_IOTA_EXPONENT=0.5"
+  },
+  "index_exponent_1.5": {
+   "conn": "P-P,I-P",
+   "pyramidal_wraps": "2,3,4,5,6,8,10,12,14,16",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {
+    "NIMG_REV_QD_IOTA_EXPONENT": "1.5"
+   },
+   "note": "NIMG_REV_QD_IOTA_EXPONENT=1.5"
+  },
+  "index_exponent_2": {
+   "conn": "P-P,I-P",
+   "pyramidal_wraps": "2,3,4,5,6,8,10,12,14,16",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {
+    "NIMG_REV_QD_IOTA_EXPONENT": "2"
+   },
+   "note": "NIMG_REV_QD_IOTA_EXPONENT=2"
+  },
+  "mapping_off": {
+   "conn": "ALL",
+   "pyramidal_wraps": "2,3,4,5,6,8,10,12,14,16",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {
+    "NIMG_REV_MECH1_EPSP_EREV_SHIFT_MAX_MV": "0",
+    "NIMG_REV_MECH1_IPSP_EREV_SHIFT_MAX_MV": "0",
+    "NIMG_REV_MECH1_K_HYPERPOLARIZATION_MAX_MV": "0",
+    "NIMG_REV_MECH1_LEAK_DEPOLARIZATION_MAX_MV": "0",
+    "NIMG_REV_MECH1_PRESYNAPTIC_WEIGHT_SCALE_MIN_E": "1",
+    "NIMG_REV_MECH1_PRESYNAPTIC_WEIGHT_SCALE_MIN_I": "1"
+   },
+   "note": "NIMG_REV_MECH1_EPSP_EREV_SHIFT_MAX_MV=0, NIMG_REV_MECH1_IPSP_EREV_SHIFT_MAX_MV=0, NIMG_REV_MECH1_K_HYPERPOLARIZATION_MAX_MV=0, NIMG_REV_MECH1_LEAK_DEPOLARIZATION_MAX_MV=0, NIMG_REV_MECH1_PRESYNAPTIC_WEIGHT_SCALE_MIN_E=1, NIMG_REV_MECH1_PRESYNAPTIC_WEIGHT_SCALE_MIN_I=1"
+  },
+  "mapping_strong": {
+   "conn": "ALL",
+   "pyramidal_wraps": "2,3,4,5,6,8,10,12,14,16",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {
+    "NIMG_REV_MECH1_EPSP_EREV_SHIFT_MAX_MV": "9",
+    "NIMG_REV_MECH1_IPSP_EREV_SHIFT_MAX_MV": "15",
+    "NIMG_REV_MECH1_K_HYPERPOLARIZATION_MAX_MV": "4.5",
+    "NIMG_REV_MECH1_LEAK_DEPOLARIZATION_MAX_MV": "6",
+    "NIMG_REV_MECH1_PRESYNAPTIC_WEIGHT_SCALE_MIN_E": "0.14",
+    "NIMG_REV_MECH1_PRESYNAPTIC_WEIGHT_SCALE_MIN_I": "0.35"
+   },
+   "note": "NIMG_REV_MECH1_EPSP_EREV_SHIFT_MAX_MV=9, NIMG_REV_MECH1_IPSP_EREV_SHIFT_MAX_MV=15, NIMG_REV_MECH1_K_HYPERPOLARIZATION_MAX_MV=4.5, NIMG_REV_MECH1_LEAK_DEPOLARIZATION_MAX_MV=6, NIMG_REV_MECH1_PRESYNAPTIC_WEIGHT_SCALE_MIN_E=0.14, NIMG_REV_MECH1_PRESYNAPTIC_WEIGHT_SCALE_MIN_I=0.35"
+  },
+  "floor_0.70": {
+   "conn": "ALL",
+   "pyramidal_wraps": "2,3,4,5,6,8,10,12,14,16",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {
+    "NIMG_REV_MECH1_PRESYNAPTIC_WEIGHT_SCALE_MIN_E": "0.7"
+   },
+   "note": "NIMG_REV_MECH1_PRESYNAPTIC_WEIGHT_SCALE_MIN_E=0.7"
+  },
+  "dilution_0.3": {
+   "conn": "ALL",
+   "pyramidal_wraps": "2,3,4,5,6,8,10,12,14,16",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {
+    "NIMG_REV_MECH1_ECS_ABSOLUTE_MAX_DILUTION": "0.3"
+   },
+   "note": "NIMG_REV_MECH1_ECS_ABSOLUTE_MAX_DILUTION=0.3"
+  },
+  "dilution_1.2": {
+   "conn": "ALL",
+   "pyramidal_wraps": "2,3,4,5,6,8,10,12,14,16",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {
+    "NIMG_REV_MECH1_ECS_ABSOLUTE_MAX_DILUTION": "1.2"
+   },
+   "note": "NIMG_REV_MECH1_ECS_ABSOLUTE_MAX_DILUTION=1.2"
+  },
+  "tolerance_1e-5_full": {
+   "conn": "ALL",
+   "pyramidal_wraps": "2,3,4,5,6,8,10,12,14,16",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {
+    "NIMG_REV_PAIR_CVODE_ATOL": "1e-5"
+   },
+   "note": "NIMG_REV_PAIR_CVODE_ATOL=1e-5"
+  },
+  "floor_0.59": {
+   "conn": "ALL",
+   "pyramidal_wraps": "2,3,4,5,6,8,10,12,14,16",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {
+    "NIMG_REV_MECH1_PRESYNAPTIC_WEIGHT_SCALE_MIN_E": "0.59"
+   },
+   "note": "NIMG_REV_MECH1_PRESYNAPTIC_WEIGHT_SCALE_MIN_E=0.59"
+  },
+  "threshold_-38_-32": {
+   "conn": "P-P,I-P",
+   "pyramidal_wraps": "3,4,5,6,8,16",
+   "interneuron_wraps": "5,6,7,8",
+   "env": {
+    "NIMG_REV_PAIR_RELEASE_THRESHOLD_MV": "-38,-32"
+   },
+   "note": "NIMG_REV_PAIR_RELEASE_THRESHOLD_MV=-38,-32"
+  },
+  "threshold_-30_-24": {
+   "conn": "P-P,I-P",
+   "pyramidal_wraps": "3,4,5,6,8,16",
+   "interneuron_wraps": "5,6,7,8",
+   "env": {
+    "NIMG_REV_PAIR_RELEASE_THRESHOLD_MV": "-30,-24"
+   },
+   "note": "NIMG_REV_PAIR_RELEASE_THRESHOLD_MV=-30,-24"
+  },
+  "threshold_-10_-10": {
+   "conn": "P-P,I-P",
+   "pyramidal_wraps": "3,4,5,6,8,16",
+   "interneuron_wraps": "5,6,7,8",
+   "env": {
+    "NIMG_REV_PAIR_RELEASE_THRESHOLD_MV": "-10,-10"
+   },
+   "note": "NIMG_REV_PAIR_RELEASE_THRESHOLD_MV=-10,-10"
+  },
+  "threshold_0_0": {
+   "conn": "P-P,I-P",
+   "pyramidal_wraps": "3,4,5,6,8,16",
+   "interneuron_wraps": "5,6,7,8",
+   "env": {
+    "NIMG_REV_PAIR_RELEASE_THRESHOLD_MV": "0,0"
+   },
+   "note": "NIMG_REV_PAIR_RELEASE_THRESHOLD_MV=0,0"
+  },
+  "threshold_-34_-28": {
+   "conn": "ALL",
+   "pyramidal_wraps": "2,3,4,5,6,8,10,12,14,16",
+   "interneuron_wraps": "2,3,4,5,6,7,8",
+   "env": {
+    "NIMG_REV_PAIR_RELEASE_THRESHOLD_MV": "-34,-28"
+   },
+   "note": "NIMG_REV_PAIR_RELEASE_THRESHOLD_MV=-34,-28"
+  }
+ }
+}

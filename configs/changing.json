@@ -1,0 +1,309 @@
+{
+ "description": "two-cell model, five-phase myelin trajectory (Part 4)",
+ "script": "run_s4_main.py",
+ "common": {
+  "NIMG_REV_CHAIN_FIT": "adjust",
+  "NIMG_REV_CHAIN_LENGTH_UM": "full",
+  "NIMG_REV_DT": "0.00625",
+  "NIMG_REV_ECS_DATA_DIR": "data/extracellular_fraction/gap_20nm",
+  "NIMG_REV_HH_CELSIUS": "15",
+  "NIMG_REV_MECH1_ECS_ABSOLUTE_MAX_DILUTION": "0.6",
+  "NIMG_REV_PAIR_GEOMETRY": "initial",
+  "NIMG_REV_PAIR_RA": "35.4",
+  "NIMG_REV_PAIR_RELEASE_THRESHOLD_MV": "-20,-20",
+  "NIMG_REV_PAIR_SYN_WEIGHT_SCALE": "P-P:0.723,P-I:7.3717,I-P:0.9017,I-I:10.3963",
+  "NIMG_REV_PYR_NODE_BOOST": "1",
+  "NIMG_REV_PYR_NODE_GNABAR_BASE": "0.12",
+  "NIMG_REV_S4_SKIP_MYELIN_IN_PSP_WINDOW": "1",
+  "NIMG_REV_SECONDORDER": "2",
+  "S4_STIM_ISI_MS_OVERRIDE": "8.0"
+ },
+ "arms": {
+  "baseline": {
+   "conn": "ALL",
+   "env": {},
+   "note": ""
+  },
+  "step_0.0125ms": {
+   "conn": "ALL",
+   "env": {
+    "NIMG_REV_DT": "0.0125"
+   },
+   "note": "NIMG_REV_DT=0.0125"
+  },
+  "step_0.003125ms": {
+   "conn": "ALL",
+   "env": {
+    "NIMG_REV_DT": "0.003125"
+   },
+   "note": "NIMG_REV_DT=0.003125"
+  },
+  "axial_resistivity_100": {
+   "conn": "ALL",
+   "env": {
+    "NIMG_REV_PAIR_RA": "100"
+   },
+   "note": "NIMG_REV_PAIR_RA=100"
+  },
+  "gap_38nm": {
+   "conn": "ALL",
+   "env": {
+    "NIMG_REV_ECS_DATA_DIR": "data/extracellular_fraction/gap_38nm"
+   },
+   "note": "NIMG_REV_ECS_DATA_DIR=data/extracellular_fraction/gap_38nm"
+  },
+  "syn_weight_L1": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_SYN_WEIGHT_SCALE_OVERRIDE": "0.5"
+   },
+   "note": "S4_SYN_WEIGHT_SCALE_OVERRIDE=0.5"
+  },
+  "syn_weight_L2": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_SYN_WEIGHT_SCALE_OVERRIDE": "0.75"
+   },
+   "note": "S4_SYN_WEIGHT_SCALE_OVERRIDE=0.75"
+  },
+  "syn_weight_L3": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_SYN_WEIGHT_SCALE_OVERRIDE": "1.0"
+   },
+   "note": "S4_SYN_WEIGHT_SCALE_OVERRIDE=1.0"
+  },
+  "syn_weight_L4": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_SYN_WEIGHT_SCALE_OVERRIDE": "1.25"
+   },
+   "note": "S4_SYN_WEIGHT_SCALE_OVERRIDE=1.25"
+  },
+  "syn_weight_L5": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_SYN_WEIGHT_SCALE_OVERRIDE": "1.5"
+   },
+   "note": "S4_SYN_WEIGHT_SCALE_OVERRIDE=1.5"
+  },
+  "axon_geom_L1": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_AXON_GEOM_SCALE_OVERRIDE": "0.7"
+   },
+   "note": "S4_AXON_GEOM_SCALE_OVERRIDE=0.7"
+  },
+  "axon_geom_L2": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_AXON_GEOM_SCALE_OVERRIDE": "0.85"
+   },
+   "note": "S4_AXON_GEOM_SCALE_OVERRIDE=0.85"
+  },
+  "axon_geom_L3": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_AXON_GEOM_SCALE_OVERRIDE": "1.0"
+   },
+   "note": "S4_AXON_GEOM_SCALE_OVERRIDE=1.0"
+  },
+  "axon_geom_L4": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_AXON_GEOM_SCALE_OVERRIDE": "1.15"
+   },
+   "note": "S4_AXON_GEOM_SCALE_OVERRIDE=1.15"
+  },
+  "axon_geom_L5": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_AXON_GEOM_SCALE_OVERRIDE": "1.3"
+   },
+   "note": "S4_AXON_GEOM_SCALE_OVERRIDE=1.3"
+  },
+  "excitability_L1": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_GKBAR_SCALE_OVERRIDE": "0.7",
+    "S4_GNABAR_SCALE_OVERRIDE": "0.7"
+   },
+   "note": "S4_GKBAR_SCALE_OVERRIDE=0.7, S4_GNABAR_SCALE_OVERRIDE=0.7"
+  },
+  "excitability_L2": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_GKBAR_SCALE_OVERRIDE": "0.85",
+    "S4_GNABAR_SCALE_OVERRIDE": "0.85"
+   },
+   "note": "S4_GKBAR_SCALE_OVERRIDE=0.85, S4_GNABAR_SCALE_OVERRIDE=0.85"
+  },
+  "excitability_L3": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_GKBAR_SCALE_OVERRIDE": "1.0",
+    "S4_GNABAR_SCALE_OVERRIDE": "1.0"
+   },
+   "note": "S4_GKBAR_SCALE_OVERRIDE=1.0, S4_GNABAR_SCALE_OVERRIDE=1.0"
+  },
+  "excitability_L4": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_GKBAR_SCALE_OVERRIDE": "1.15",
+    "S4_GNABAR_SCALE_OVERRIDE": "1.15"
+   },
+   "note": "S4_GKBAR_SCALE_OVERRIDE=1.15, S4_GNABAR_SCALE_OVERRIDE=1.15"
+  },
+  "excitability_L5": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_GKBAR_SCALE_OVERRIDE": "1.3",
+    "S4_GNABAR_SCALE_OVERRIDE": "1.3"
+   },
+   "note": "S4_GKBAR_SCALE_OVERRIDE=1.3, S4_GNABAR_SCALE_OVERRIDE=1.3"
+  },
+  "phase_duration_L1": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_PHASE_DURATION_OVERRIDE": "0.2250,0.2250,0.2250,0.1000,0.2250"
+   },
+   "note": "S4_PHASE_DURATION_OVERRIDE=0.2250,0.2250,0.2250,0.1000,0.2250"
+  },
+  "phase_duration_L2": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_PHASE_DURATION_OVERRIDE": "0.2125,0.2125,0.2125,0.1500,0.2125"
+   },
+   "note": "S4_PHASE_DURATION_OVERRIDE=0.2125,0.2125,0.2125,0.1500,0.2125"
+  },
+  "phase_duration_L3": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_PHASE_DURATION_OVERRIDE": "0.2000,0.2000,0.2000,0.2000,0.2000"
+   },
+   "note": "S4_PHASE_DURATION_OVERRIDE=0.2000,0.2000,0.2000,0.2000,0.2000"
+  },
+  "phase_duration_L4": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_PHASE_DURATION_OVERRIDE": "0.1875,0.1875,0.1875,0.2500,0.1875"
+   },
+   "note": "S4_PHASE_DURATION_OVERRIDE=0.1875,0.1875,0.1875,0.2500,0.1875"
+  },
+  "phase_duration_L5": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_PHASE_DURATION_OVERRIDE": "0.1750,0.1750,0.1750,0.3000,0.1750"
+   },
+   "note": "S4_PHASE_DURATION_OVERRIDE=0.1750,0.1750,0.1750,0.3000,0.1750"
+  },
+  "noise_sigma_L1": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_NOISE_SIGMA_OVERRIDE": "0.0"
+   },
+   "note": "S4_NOISE_SIGMA_OVERRIDE=0.0"
+  },
+  "noise_sigma_L2": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_NOISE_SIGMA_OVERRIDE": "0.025"
+   },
+   "note": "S4_NOISE_SIGMA_OVERRIDE=0.025"
+  },
+  "noise_sigma_L3": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_NOISE_SIGMA_OVERRIDE": "0.05"
+   },
+   "note": "S4_NOISE_SIGMA_OVERRIDE=0.05"
+  },
+  "noise_sigma_L4": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_NOISE_SIGMA_OVERRIDE": "0.075"
+   },
+   "note": "S4_NOISE_SIGMA_OVERRIDE=0.075"
+  },
+  "noise_sigma_L5": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_NOISE_SIGMA_OVERRIDE": "0.1"
+   },
+   "note": "S4_NOISE_SIGMA_OVERRIDE=0.1"
+  },
+  "netcon_delay_ra_L1": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_NETCON_DELAY_MS_OVERRIDE": "0.1",
+    "S4_RA_OVERRIDE": "17.7"
+   },
+   "note": "S4_NETCON_DELAY_MS_OVERRIDE=0.1, S4_RA_OVERRIDE=17.7"
+  },
+  "netcon_delay_ra_L2": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_NETCON_DELAY_MS_OVERRIDE": "0.3",
+    "S4_RA_OVERRIDE": "26.5"
+   },
+   "note": "S4_NETCON_DELAY_MS_OVERRIDE=0.3, S4_RA_OVERRIDE=26.5"
+  },
+  "netcon_delay_ra_L3": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_NETCON_DELAY_MS_OVERRIDE": "0.5",
+    "S4_RA_OVERRIDE": "35.4"
+   },
+   "note": "S4_NETCON_DELAY_MS_OVERRIDE=0.5, S4_RA_OVERRIDE=35.4"
+  },
+  "netcon_delay_ra_L4": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_NETCON_DELAY_MS_OVERRIDE": "0.8",
+    "S4_RA_OVERRIDE": "53.1"
+   },
+   "note": "S4_NETCON_DELAY_MS_OVERRIDE=0.8, S4_RA_OVERRIDE=53.1"
+  },
+  "netcon_delay_ra_L5": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_NETCON_DELAY_MS_OVERRIDE": "1.2",
+    "S4_RA_OVERRIDE": "70.8"
+   },
+   "note": "S4_NETCON_DELAY_MS_OVERRIDE=1.2, S4_RA_OVERRIDE=70.8"
+  },
+  "stim_isi_L1": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_STIM_ISI_MS_OVERRIDE": "4.0"
+   },
+   "note": "S4_STIM_ISI_MS_OVERRIDE=4.0"
+  },
+  "stim_isi_L2": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_STIM_ISI_MS_OVERRIDE": "6.0"
+   },
+   "note": "S4_STIM_ISI_MS_OVERRIDE=6.0"
+  },
+  "stim_isi_L3": {
+   "conn": "P-P,I-P",
+   "env": {},
+   "note": ""
+  },
+  "stim_isi_L4": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_STIM_ISI_MS_OVERRIDE": "12.0"
+   },
+   "note": "S4_STIM_ISI_MS_OVERRIDE=12.0"
+  },
+  "stim_isi_L5": {
+   "conn": "P-P,I-P",
+   "env": {
+    "S4_STIM_ISI_MS_OVERRIDE": "20.0"
+   },
+   "note": "S4_STIM_ISI_MS_OVERRIDE=20.0"
+  }
+ }
+}

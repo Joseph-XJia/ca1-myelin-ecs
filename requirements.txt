@@ -1,0 +1,19 @@
+numpy==2.2.6
+scipy==1.15.1
+pandas==2.2.3
+matplotlib==3.10.0
+scikit-learn==1.6.1
+scikit-image==0.25.2
+pyamg==5.2.1
+neuron==9.0.1
+LFPy==2.3.5
+lfpykit==0.5.1
+openpyxl
+pillow
+psutil
+PyWavelets
+EMD-signal
+nolds
+seaborn
+# Part 1 only, needs an NVIDIA graphics processor:
+# cupy-cuda12x==13.6.0

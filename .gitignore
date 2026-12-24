@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+results/
+figures_out/
+neuron_morphologies/
+mod/x86_64/
+mod/arm64/
+mod/*.dll
+mod/*.c
+mod/*.o
+*.log
+.vscode/
+.idea/
