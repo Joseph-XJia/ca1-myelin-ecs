@@ -1,4 +1,4 @@
-cff-version: 1.2.0
+﻿cff-version: 1.2.0
 message: "If you use this code, please cite the paper and this repository."
 title: "Myelin, extracellular space and hippocampal CA1 network function: simulation and analysis code"
 version: 1.0.0
@@ -6,6 +6,6 @@ license: MIT
 type: software
 authors:
   - {family-names: Jia, given-names: Xin}
-# repository-code: "[GitHub URL]"
-# doi: "[Zenodo DOI]"
+repository-code: "https://github.com/Joseph-XJia/ca1-myelin-ecs"
+date-released: "2026-12-24"
 keywords: [myelin, extracellular space, hippocampus, lattice Boltzmann, homogenisation, NEURON]
