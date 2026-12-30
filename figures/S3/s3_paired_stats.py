@@ -13,7 +13,8 @@ import pandas as pd
 from scipy import stats
 
 
-PRODUCTION = Path(os.environ.get("S3_PRODUCTION", "results/two_cell_static"))
+PRODUCTION = Path(os.environ.get("S3_PRODUCTION", os.environ.get(
+    "S3_SRC", Path(__file__).resolve().parents[2] / "results/ca1-only-soma-20-terminal0-v1/production/static/baseline")))
 CSV_NAME = "neuron_specific_myelin_complete_summary.MERGED_final.csv"
 WRAPS = {"p": (2, 3, 4, 5, 6, 8, 10, 12, 14, 16), "i": tuple(range(2, 9))}
 CONNECTIONS = {"p_p": "P-P", "p_i": "P-I", "i_p": "I-P", "i_i": "I-I"}
@@ -218,8 +219,8 @@ def export_tables(raw, out):
         "OLS uses transmitting trials within the plotted range, no inferential p or band.\n"
         "s3_by_layer.csv and s3_repeat_values.csv: only finite measured CV > 0; failed transmission = 0 for amplitude, "
         "not for shape. Gate: psp_present and |single PSP| > 0.1 mV. IPSP dV/dt is the signed minimum.\n"
-        "SuppFig3f–j: L2 has only repeat 8 per connection. No MY− vs MY+ test; L3–8 trends (n = 48); "
-        "n_all_valid/rho_all_valid additionally include the L2 singleton (n = 49).\n"
+        "Inhibitory waveform comparisons use the first level with all eight gated observations. "
+        "Trends exclude singleton levels; use the exported valid counts for this batch.\n"
         "s3_success.csv: proportions and Wilson 95% limits. Fig3f traces: mean ± SD across 8 repeats, "
         "not single trials; other continuous panels use mean ± SEM.\n", encoding="utf-8")
     print(f"Validated {len(raw)} records; {len(comparisons)} comparisons, {len(layers)} groups -> {out}")

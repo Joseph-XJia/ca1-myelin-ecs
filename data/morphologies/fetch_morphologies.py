@@ -1,6 +1,4 @@
 """Download the reconstructions listed in morphologies.csv from NeuroMorpho.Org, check them and copy them to the folders the programs read."""
-import csv
-import hashlib
 import os
 import sys
 import time
@@ -8,6 +6,8 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))      # the repository
+sys.path.insert(0, ROOT)
+from revcore.protocol import catalog, swc_digest
 
 
 def fetch(url):
@@ -21,9 +21,9 @@ def fetch(url):
 
 def main():
     bad = 0
-    for r in csv.DictReader(open(os.path.join(HERE, "morphologies.csv"), encoding="utf-8")):
+    for r in catalog().values():
         targets = [os.path.join(ROOT, s, "neuron_morphologies", r["folder"], r["file"]) for s in r["programs"].split()]
-        ok = lambda b: hashlib.sha256(b"\n".join(x.strip() for x in b.split(b"\n") if x.strip() and not x.startswith(b"#"))).hexdigest() == r["sha256"]   # data lines
+        ok = lambda b: swc_digest(b) == r["sha256"]
         if all(os.path.exists(t) and ok(open(t, "rb").read()) for t in targets):
             print("present ", r["file"]); continue
         data = fetch(r["url"])

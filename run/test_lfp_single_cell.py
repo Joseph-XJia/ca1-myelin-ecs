@@ -23,7 +23,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-SWC = os.path.join(ROOT, "Section_5", "neuron_morphologies", "pyramidal_neuron", "c10261.CNG.swc")
+SWC = os.path.join(ROOT, "Section_6", "neuron_morphologies", "pyramidal_neuron", "c10261.CNG.swc")
 ELECTRODES = np.array([
     [40.0, 0.0, 0.0], [0.0, 60.0, 10.0], [-80.0, 150.0, 0.0], [30.0, 300.0, -20.0],
     [100.0, -100.0, 30.0], [0.0, -150.0, 0.0], [200.0, 200.0, 100.0], [15.0, 10.0, 25.0],
@@ -124,7 +124,7 @@ def revcore_passive():
     nc = h.NetCon(None, syn)
     nc.weight[0] = SYN["weight"]
     nc.delay = 0.0
-    fih = h.FInitializeHandler(lambda: nc.event(T_SYN))
+    fih = h.FInitializeHandler(lambda source=nc: source.event(T_SYN))
     h.dt = DT
     h.celsius = 37.0
     n_steps = int(round(TSTOP / DT))
@@ -221,7 +221,7 @@ def bookkeeping_active():
 
     def n_spikes(v, thr=-20.0):
         v = np.asarray(v)
-        return int(np.sum((v[1:] >= thr) & (v[:-1] < thr)))
+        return int(np.sum((v[1:] > thr) & (v[:-1] <= thr)))
 
     out = dict(
         n_seg=rec.n_seg, n_steps=n_steps, callbacks=len(cb_times),
@@ -231,7 +231,7 @@ def bookkeeping_active():
         t0_net_current_ratio=t0_net_ratio,
         max_abs_net_current_nA=float(np.max(np.abs(net))), max_sum_abs_current_nA=float(np.max(tot)),
         rel_net_current=rel_net, layer_sum_rel_err=layer_sum_err,
-        soma_spikes=n_spikes(vsoma), terminal_node_spikes=n_spikes(vtip),
+        soma_spikes=n_spikes(vsoma), terminal_node_spikes=n_spikes(vtip, thr=0.0),
         lfp_peak_uV=[float(np.max(np.abs(lfp[i]))) for i in range(lfp.shape[0])],
         chain=dict(n_pairs=chain["n_pairs"], internode_len=chain["internode_len"], length=chain["length"],
                    rel_adjust=chain["rel_adjust"]),

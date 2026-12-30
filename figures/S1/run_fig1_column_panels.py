@@ -27,7 +27,7 @@ LAYERS = ["SO", "SP", "SR", "SLM"]
 # edges keep the pale SLM visible on white. : hues estimated from a screenshot of the schematic of panel (a)
 # (SO #D4ACBC, SP #F0B088, SR #A6BCCB, SLM #F3DCCC); before that matplotlib's tab10, as Supplementary Fig 7a, b still use.
 LAYER_COLOR = {"SO": "#D6A8BF", "SP": "#F7BEBE", "SR": "#CDD4E3", "SLM": "#F8ECE0", "All": "0.45"}
-RTI = {"SO": 0.218, "SP": 0.127, "SR": 0.218}        # Saghyan et al. (2012), rat hippocampal slices
+RTI = {"SO": 0.220, "SP": 0.127, "SR": 0.216}  # Saghyan et al. (2012); 0.218 is pooled SO + SR
 AREA_PARTS = [("coarse", "Coarse", "0.45"), ("myelin", "Myelin", "0.15"), ("fine", "Fine", "0.80"), ("ecs", "ECS", plt.cm.Blues(0.5))]
 MY = [("MY\u2212", (1.0, 0.0, 0.0)), ("MY+", (160 / 255, 160 / 255, 164 / 255))]
 GAP_NM = 20.0

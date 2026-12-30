@@ -1,0 +1,28 @@
+{
+  "stratum_lacunosum": {
+    "myelin_layers_low": 2,
+    "myelin_layers_high_pyramidal": 16,
+    "myelin_layers_high_interneuron": 8,
+    "porosity_bare": 0.5218566875,
+    "porosity_myelin": 0.26781568749999995,
+    "ecs_fraction_bare": 0.5218566875,
+    "ecs_volume_factor": 1.9485665398148124,
+    "current_layer": "stratum_lacunosum",
+    "timestamp": "20261226_223105",
+    "regenerated_from": "pack_fine_processes.py",
+    "packing_version": "periodic-x-v2",
+    "section1_sim_index": 8,
+    "mech1_endpoint": "MY_minus",
+    "mech1_pair_repeat_index": 7,
+    "mech1_pair_sim_indices": [
+      8
+    ],
+    "mech1_partner_sim_index": null,
+    "mech1_v_MY_plus": 1.0039334805341575,
+    "mech1_v_MY_minus": 1.9562311883686845,
+    "mech1_ref_myelin_porosity": 0.2667663671875,
+    "mech1_assignment_rule": "independent_porosity_normalized_v2",
+    "geometry": "dense_gap38nm",
+    "source_geometry": "Simulation_8_stratum_lacunosum"
+  }
+}

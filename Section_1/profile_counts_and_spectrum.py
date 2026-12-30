@@ -116,14 +116,18 @@ def main():
     ins = ring <= kmax
     s = np.bincount(ring[ins], weights=e2[ins], minlength=kmax + 1)
     c = np.bincount(ring[ins], minlength=kmax + 1)
-    E = np.where(c > 0, s / np.maximum(c, 1), 0.0)
+    # The k^-3 reference is for energy integrated over a ring, not its
+    # mean per Fourier mode. Preserve both explicitly for reproducibility.
+    E = s
+    per_mode = s / np.maximum(c, 1)
     k = np.arange(kmax + 1)
-    np.savez(os.path.join(args.out, "spectrum_native_1_stratum_oriens.npz"), k=k, E=E, lattice=np.int64(lx),
+    np.savez(os.path.join(args.out, "spectrum_native_1_stratum_oriens.npz"), k=k, E=E,
+             ring_sum=E, ring_mean=per_mode, ring_count=c, lattice=np.int64(lx),
              note=f"MY+ ECS field of {args.run_prefix}_1_stratum_oriens, u/u_ref")
     for lo, hi, name in ((2, K_MAX, "overall (k > 1, k <= 1000)"), (2, 100, "low (k 2-100)"), (100, K_MAX, "high (k 100-1000)"),
                          (2, kmax, f"whole lattice (k 2-{kmax})")):
         b, r2, n = slope(k.astype(float), E, lo, hi)
-        print(f"spectrum slope {name}: {b:.2f} (R2 {r2:.3f}, n {n})", flush=True)
+        print(f"ring-integrated spectrum slope {name}: {b:.2f} (R2 {r2:.3f}, n {n})", flush=True)
 
 
 if __name__ == "__main__":

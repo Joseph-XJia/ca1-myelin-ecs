@@ -20,8 +20,8 @@ import nonlinear_dynamics_extra as nde
 
 
 def descriptors(x):
-    """100 Hz anti-alias LP, 250 Hz output, demean *after* excluding startup."""
-    sig = sosfiltfilt(butter(6, 100, fs=40000, output="sos"), x)[8000:200000:160]
+    """Crop before filtering, identical to the 4.8 s initial-phase analysis."""
+    sig = sosfiltfilt(butter(6, 100, fs=40000, output="sos"), x[8000:200000])[::160]
     if sig.shape != (1200,):
         raise ValueError("Expected 1200 analysis samples")
     sig = sig - sig.mean()
@@ -47,7 +47,8 @@ def soma_events(data, g, r):
     with np.load(group_files(data, g, r, "rev_raw_crossings", "npz"), allow_pickle=False) as z:
         if (len(types) != 500 or not np.array_equal(expected, z["cell_index"])
                 or not np.array_equal(types[expected], z["cell_type"])
-                or z["thr"].item() != -20 or z["rearm"].item() != -35):
+                or z["soma_threshold_mV"].item() != -20 or z["soma_rearm_mV"].item() != -35
+                or z["axon_threshold_mV"].item() != 0 or z["axon_rearm_mV"].item() != -15):
             raise ValueError(f"Invalid soma sources: {data}")
         sizes = z["soma_n"]
         if len(expected) != len(sizes) or np.any(sizes < 0) or sizes.sum() != z["soma_t"].size:
@@ -57,7 +58,7 @@ def soma_events(data, g, r):
 
 def templates(x, neural, cell_types):
     """One template per cell; ≥10 complete ±0.75 ms snippets, somatic detector."""
-    band = sosfiltfilt(butter(4, (500, 7500), btype="band", fs=40000, output="sos"), x)
+    band = sosfiltfilt(butter(4, (500, 7500), btype="band", fs=40000, output="sos"), x[8000:200000])
     if len(neural) != len(cell_types):
         raise ValueError("Somatic event arrays and cell identifiers differ")
     by_type = {"pyramidal": [], "interneuron": []}
@@ -69,7 +70,7 @@ def templates(x, neural, cell_types):
             raise ValueError(f"Invalid somatic event for {ct}")
         t = collapse_hard_refractory(t[(t >= 200) & (t < 5000)])
         idx = np.rint(t * 40).astype(int)
-        idx = idx[(idx >= 8030) & (idx < 199970)]
+        idx = idx[(idx >= 8030) & (idx < 199970)] - 8000
         if len(idx) >= 10:
             by_type[ct].append(band[idx[:, None] + np.arange(-30, 31)].mean(axis=0))
     return by_type

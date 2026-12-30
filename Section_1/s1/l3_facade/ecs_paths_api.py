@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import math
 import os
+from functools import lru_cache
 from typing import Dict, List, Optional, Tuple
 
 from s1.l0_axiom.ca1_layers import CA1_LAYER_Z_RANGES, determine_ca1_layer_short
@@ -13,7 +14,6 @@ from s1.l0_axiom.ecs_contract import (
     ECS_VOLUME_FACTOR_KEY,
     ECS_VOLUME_JSON_NAME,
     MECH1_ECS_LAYER_LOG_A,
-    MECH1_ENDPOINT_KEY,
     MECH1_V_MY_MINUS_KEY,
     MECH1_V_MY_PLUS_KEY,
     new_run_folder_name,
@@ -102,6 +102,12 @@ def load_mech1_pair_from_single_run(
     layer_name_map: Dict[str, str],
 ) -> tuple[float, float]:
     path = ecs_volume_json_path(section_1_dir, sim_i, section_1_layer)
+    return _verified_pair(path, sim_i, section_1_layer)
+
+
+@lru_cache(maxsize=128)
+def _verified_pair(path, sim_i, section_1_layer):
+    """Each simulation process consumes an immutable, complete geometry batch."""
     if not os.path.isfile(path):
         raise RuntimeError(f"ECS JSON not found (expected *_New only): {path}")
     try:
@@ -113,21 +119,17 @@ def load_mech1_pair_from_single_run(
         raise RuntimeError(f"ECS JSON missing key {section_1_layer!r}: {path}")
 
     layer_payload = data[section_1_layer]
-    v_plus = layer_payload.get(MECH1_V_MY_PLUS_KEY, None)
-    v_minus = layer_payload.get(MECH1_V_MY_MINUS_KEY, None)
-    if v_plus is not None and v_minus is not None:
-        return float(v_plus), float(v_minus)
-
-    v = layer_payload.get(ECS_VOLUME_FACTOR_KEY, None)
-    endpoint = layer_payload.get(MECH1_ENDPOINT_KEY, None)
-    if v is None:
-        raise RuntimeError(f"ecs_volume_factor is null in {path}")
-    vf = float(v)
-    if endpoint == "MY_plus":
-        return vf, max(vf, 1.35)
-    if endpoint == "MY_minus":
-        return min(vf, 1.0), vf
-    return 1.0, vf
+    if (layer_payload["current_layer"] != section_1_layer or layer_payload["section1_sim_index"] != sim_i
+            or layer_payload["mech1_pair_repeat_index"] != sim_i - 1):
+        raise ValueError(f"Wrong ECS layer or repeat in {path}")
+    ref = float(layer_payload["mech1_ref_myelin_porosity"])
+    plus, minus = float(layer_payload["porosity_myelin"]), float(layer_payload["porosity_bare"])
+    v_plus, v_minus = float(layer_payload[MECH1_V_MY_PLUS_KEY]), float(layer_payload[MECH1_V_MY_MINUS_KEY])
+    if not (0 < ref < 1 and 0 < plus < minus < 1 and math.isclose(v_plus, plus / ref)
+            and math.isclose(v_minus, minus / ref)
+            and math.isclose(float(layer_payload[ECS_VOLUME_FACTOR_KEY]), minus / plus)):
+        raise ValueError(f"Inconsistent ECS normalisation in {path}")
+    return v_plus, v_minus
 
 
 def load_ecs_volume_factors_my_plus_minus(
@@ -178,49 +180,15 @@ def compute_ecs_volume_factor_for_mech1(
     layer_name_map: Dict[str, str],
     low_layers: int = 2,
 ) -> tuple[float, float]:
-    section_1_layer = layer_name_map.get(layer_short, "stratum_radiatum")
+    if layer_short not in layer_name_map or pre_type not in ("pyramidal", "interneuron"):
+        raise ValueError(f"Invalid ECS layer/cell: {layer_short!r}, {pre_type!r}")
+    section_1_layer = layer_name_map[layer_short]
     normal_layers = 16 if pre_type == "pyramidal" else 8
-    sim_i = int(repeat_index) + 1 if repeat_index is not None else 1
-
-    v_plus: float | None = None
-    v_minus: float | None = None
-    try:
-        v_plus, v_minus = load_mech1_pair_from_single_run(
-            section_1_dir, sim_i, section_1_layer, layer_name_map
-        )
-    except RuntimeError:
-        try:
-            v_single = load_ecs_volume_factor_from_new_run(
-                section_1_dir, sim_i, section_1_layer, layer_name_map
-            )
-            v_plus, v_minus = 1.0, float(v_single)
-            logging_mod = __import__("logging", level=0)
-            logging_mod.getLogger(__name__).warning(
-                "ECS MY+/MY- pair unavailable for sim (%s) layer %s; using MY+=%.4f (fixed), MY-=%.4f (single run %s)",
-                sim_i,
-                section_1_layer,
-                v_plus,
-                v_minus,
-                sim_i,
-            )
-        except RuntimeError:
-            ecs_data_file = os.path.join(section_1_dir, "ecs_volume_data.json")
-            if os.path.isfile(ecs_data_file):
-                try:
-                    with open(ecs_data_file, "r", encoding="utf-8") as f:
-                        data = json.load(f)
-                    if section_1_layer in data:
-                        v = data[section_1_layer].get(ECS_VOLUME_FACTOR_KEY, None)
-                        if v is not None:
-                            v_plus, v_minus = 1.0, float(v)
-                except (json.JSONDecodeError, OSError, KeyError, TypeError, ValueError):
-                    pass
-            if v_plus is None or v_minus is None:
-                v_plus, v_minus = 1.0, 1.35
-                logging_mod = __import__("logging", level=0)
-                logging_mod.getLogger(__name__).warning(
-                    "ECS data missing; using fallback MY+=1.0 MY-=1.35 for layer %s", section_1_layer
-                )
+    if repeat_index not in range(8) or not low_layers <= myelin_layers <= normal_layers:
+        raise ValueError(f"Invalid ECS repeat/wraps: {repeat_index!r}, {myelin_layers!r} ({pre_type})")
+    v_plus, v_minus = load_mech1_pair_from_single_run(
+        section_1_dir, int(repeat_index) + 1, section_1_layer, layer_name_map
+    )
 
     return ecs_volume_factor_log_interpolate_layers(
         int(myelin_layers), int(normal_layers), int(low_layers), v_plus, v_minus

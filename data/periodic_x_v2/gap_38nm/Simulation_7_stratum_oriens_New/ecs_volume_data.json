@@ -1,0 +1,28 @@
+{
+  "stratum_oriens": {
+    "myelin_layers_low": 2,
+    "myelin_layers_high_pyramidal": 16,
+    "myelin_layers_high_interneuron": 8,
+    "porosity_bare": 0.5327366250000001,
+    "porosity_myelin": 0.25708462499999996,
+    "ecs_fraction_bare": 0.5327366250000001,
+    "ecs_volume_factor": 2.072222813791374,
+    "current_layer": "stratum_oriens",
+    "timestamp": "20261226_223105",
+    "regenerated_from": "pack_fine_processes.py",
+    "packing_version": "periodic-x-v2",
+    "section1_sim_index": 7,
+    "mech1_endpoint": "MY_minus",
+    "mech1_pair_repeat_index": 6,
+    "mech1_pair_sim_indices": [
+      7
+    ],
+    "mech1_partner_sim_index": null,
+    "mech1_v_MY_plus": 0.980063832690125,
+    "mech1_v_MY_minus": 2.030910633072289,
+    "mech1_ref_myelin_porosity": 0.26231416406249997,
+    "mech1_assignment_rule": "independent_porosity_normalized_v2",
+    "geometry": "dense_gap38nm",
+    "source_geometry": "Simulation_7_stratum_oriens"
+  }
+}

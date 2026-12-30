@@ -2,7 +2,8 @@
 # Layer: L1_device
 # Role: Spatial hash grid, collision checks, LBM divergence stats.
 from __future__ import annotations
-from s1.l2_pipeline.sim_runtime import *  # noqa: F401,F403
+from typing import List
+import numpy as np
 
 def build_spatial_grid(centers: np.ndarray, radii: np.ndarray, lx: int, ly: int, grid_size: int):
     """Build spatial grid for collision detection"""
@@ -20,9 +21,9 @@ def query_spatial_grid(grid_idx: dict, x: float, y: float, r: float,
                       lx: int, ly: int, grid_size: int):
     """Query spatial grid for nearby indices"""
     gx_min = max(0, int((x - r) / grid_size))
-    gx_max = min(int(lx / grid_size), int((x + r) / grid_size) + 1)
+    gx_max = min((lx + grid_size - 1) // grid_size, int((x + r) / grid_size) + 1)
     gy_min = max(0, int((y - r) / grid_size))
-    gy_max = min(int(ly / grid_size), int((y + r) / grid_size) + 1)
+    gy_max = min((ly + grid_size - 1) // grid_size, int((y + r) / grid_size) + 1)
     
     nearby_indices = []
     for gx in range(gx_min, gx_max):
@@ -79,17 +80,11 @@ def fast_collision_check_vectorized(x: float, y: float, r: float,
 
 def lbm_divergence_stats(ux: np.ndarray, uy: np.ndarray, mask: np.ndarray):
     """Calculate divergence statistics"""
-    if not GPU_AVAILABLE:
-        ux = np.asarray(ux)
-        uy = np.asarray(uy)
-        mask = np.asarray(mask)
-    else:
-        ux = cp.asnumpy(ux) if isinstance(ux, cp.ndarray) else ux
-        uy = cp.asnumpy(uy) if isinstance(uy, cp.ndarray) else uy
-        mask = cp.asnumpy(mask) if isinstance(mask, cp.ndarray) else mask
+    ux, uy, mask = (a.get() if hasattr(a, "__cuda_array_interface__") else np.asarray(a)
+                    for a in (ux, uy, mask))
     
     # Calculate divergence: div = dux/dx + duy/dy
-    dux_dx = np.gradient(ux, axis=0)
+    dux_dx = (np.roll(ux, -1, axis=0) - np.roll(ux, 1, axis=0)) / 2
     duy_dy = np.gradient(uy, axis=1)
     div = dux_dx + duy_dy
     

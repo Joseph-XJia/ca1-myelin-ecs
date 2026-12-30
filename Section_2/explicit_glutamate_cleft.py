@@ -1,10 +1,9 @@
 """Explicit glutamate release-diffusion-clearance at a single synapse, MY+ versus MY- .
 
-2026-: same model as explicit_glutamate_cleft.py (2026-), with the alpha and D* of the revised, packed geometries
-(fine processes packed to a 20 nm minimum gap; Section 2 pooled values) instead of the unpacked ones. Scenarios:
-  packed_20nm               alpha 0.199 -> 0.435, D*/D_free 0.414 -> 0.504 (production geometries)
+Use the full-precision pooled values from the current 32 matched geometries per spacing. Scenarios:
+  packed_20nm               measured alpha and D*/D_free for the 20 nm input
   packed_20nm_invivo_lambda same alpha, MY+ D*/D_free = 1/1.6^2 (tortuosity measured in tissue), MY- scaled by the model ratio
-  packed_38nm               alpha 0.242 -> 0.478, D*/D_free 0.450 -> 0.561 (38 nm minimum gap)
+  packed_38nm               measured alpha and D*/D_free for the 38 nm input
 Outputs go to release_model_results/ next to this file.
 
 Axisymmetric finite-volume model (r, z >= 0, mirror symmetry about the cleft mid-plane):
@@ -22,6 +21,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import sys
 from contextlib import redirect_stdout
 from io import StringIO
@@ -37,20 +37,35 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 OUT = Path(__file__).resolve().parent / "release_model_results"
-OUT.mkdir(exist_ok=True)
 MOLEC_PER_UM3_IN_MM = 1.0 / 6.02214076e5
 trapz = getattr(np, "trapezoid", None) or np.trapz
 
 RECEPTORS = {"AMPA": (1.1, 0.19), "NMDA": (0.072, 0.0066), "GABA_A": (5.0, 0.18)}
 
-# Section 2 pooled values of the packed geometries (revised Results 3.2; 32 pairs).
-MODEL_2D = {"MY+": (0.199, 0.414), "MY-": (0.435, 0.504)}
-# Same alpha; MY+ D*/D_free set to the tissue value 1/1.6^2, MY- scaled by the model's 0.504/0.414.
-_L0 = 1.6
-CALIBRATED = {"MY+": (0.199, 1 / _L0**2), "MY-": (0.435, (1 / _L0**2) * 0.504 / 0.414)}
-# Packed with a 38 nm minimum gap (sensitivity geometries).
-WALL_FREE = {"MY+": (0.242, 0.450), "MY-": (0.478, 0.561)}
-LABELS = (("packed_20nm", MODEL_2D), ("packed_20nm_invivo_lambda", CALIBRATED), ("packed_38nm", WALL_FREE))
+def pooled(gap):
+    root = Path(os.environ.get("S2_RESULTS", Path(__file__).resolve().parents[1] / "results/homogenisation"))
+    values = {"MY+": [], "MY-": []}
+    for r in range(1, 9):
+        for layer in ("stratum_oriens", "pyramidal_layer", "stratum_radiatum", "stratum_lacunosum"):
+            path = root / f"dense{gap}_{r}_{layer}.json"
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            if (doc["packing_version"], doc["gap_nm"], doc["repeat"], doc["layer"]) != ("periodic-x-v2", gap, r, layer):
+                raise ValueError(f"Wrong geometry in {path}")
+            for tag, key in (("MY+", "MYplus"), ("MY-", "MYminus")):
+                m = doc[key]["walls_removed"]
+                if not (m["coordinate_order"] == "xy" and max(m["relative_residual"]) <= 1e-8
+                        and 0 < m["alpha"] < 1 and 0 < m["Dstar_over_Dfree"] <= 1):
+                    raise ValueError(f"Invalid or unconverged diffusion input in {path}")
+                values[tag].append((m["alpha"], m["Dstar_over_Dfree"]))
+    return {tag: tuple(map(float, np.mean(v, axis=0))) for tag, v in values.items()}
+
+
+def scenarios():
+    data = pooled(20)
+    ap, dp = data["MY+"]
+    am, dm = data["MY-"]
+    calibrated = {"MY+": (ap, 1 / 1.6**2), "MY-": (am, dm / dp / 1.6**2)}
+    return (("packed_20nm", data), ("packed_20nm_invivo_lambda", calibrated), ("packed_38nm", pooled(38)))
 # w(N) = m + (1 - m) (N / N_norm)^1.4 for 0 < N < N_norm (production code); MY- uses N = 2 wraps.
 MAPPING_WEIGHT_FLOOR_EXC = 0.28 + 0.72 * (2 / 16) ** 1.4
 MAPPING_WEIGHT_FLOOR_INH = 0.70 + 0.30 * (2 / 8) ** 1.4
@@ -60,6 +75,7 @@ MAPPING_WEIGHT_FLOOR_INH = 0.70 + 0.30 * (2 / 8) ** 1.4
 class Params:
     alpha: float
     dstar_ratio: float
+    alpha_ref: float
     d_free: float = 0.5  # um^2/ms, 5e-10 m^2/s as in the manuscript
     d_cleft_ratio: float = 1.0
     cleft_radius: float = 0.15
@@ -67,7 +83,6 @@ class Params:
     element_height: float = 0.30
     q_molecules: float = 3000.0
     k_uptake_ref: float = 1.0  # 1/ms at alpha_ref
-    alpha_ref: float = MODEL_2D["MY+"][0]
     uptake_scales_with_alpha: bool = True  # fixed transporter number per tissue volume -> k proportional to 1/alpha
     r_max: float = 3.0
     z_max: float = 3.0
@@ -261,6 +276,9 @@ KEYS = [
 
 
 def main() -> None:
+    LABELS = scenarios()
+    MODEL_2D = LABELS[0][1]
+    OUT.mkdir(exist_ok=False)
     results = {}
     traces = {}
     for label, scen in LABELS:
@@ -411,7 +429,7 @@ def replot():
     if set(summary["convergence_rel_change_refine2_dt_half"]) != {"MY+", "MY-"}:
         raise ValueError("Both convergence checks are required")
     traces = {}
-    for name, geometry in LABELS:
+    for name, geometry in scenarios():
         for cond in geometry:
             np.testing.assert_allclose(summary["scenarios"][name][cond], geometry[cond])
         with np.load(OUT / f"traces_{name}.npz", allow_pickle=False) as z:

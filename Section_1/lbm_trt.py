@@ -255,6 +255,8 @@ def load_case(name, base, upsample=1, crop=None):
     else:
         z = np.load(os.path.join(base, name + ".npz"))
         ref = json.load(open(os.path.join(base, name + ".ref.json"), encoding="utf-8"))
+        if name.startswith("dense") and ref.get("packing_version") != "periodic-x-v2":
+            raise ValueError(f"Refusing an unverified packing: {name}")
         ob, om, ecs = z["obst_bare"].astype(bool), z["obst_myelin"].astype(bool), z["ecs_map"].astype(bool)
         lx, ly, wall, scale = int(z["lx"]), int(z["ly"]), int(z["wall"]), float(z["scale"])
         if crop:
@@ -352,6 +354,8 @@ def run(args):
     prev, conv_counter, converged, waited, cycle = None, 0, False, 0, 0
     t0 = last_print = time.time()
     for cycle in range(1, args.max_steps + 1):
+        bare.step(k)
+        myel.step(k)
         if cycle % args.check_interval == 0:
             uxb, uyb = bare.macros(k)
             uxm, uym = myel.macros(k)
@@ -376,13 +380,14 @@ def run(args):
             tr_m.append(abs(vel_m[-1] - vel_m[-2]) / max(vel_m[-1], 1e-30) if len(vel_m) >= 2 else float("nan"))
             prev = (uxb.astype(cp.float64).copy(), uyb.astype(cp.float64).copy(), uxm.astype(cp.float64).copy(), uym.astype(cp.float64).copy())
             relchg = float("nan")
-            if len(hist_ecs) >= win and len(tr_m) >= win and len(res_m) > 0:
+            if len(hist_ecs) > win:
                 base = hist_ecs[-win]
                 relchg = abs((hist_ecs[-1] - base) / max(base, 1e-30))
-                avg_trend = float(np.nanmean(tr_m[-win:]))
-                # both conditions must meet the criteria (the production test looked at MY+ only)
-                avg_trend_b = float(np.nanmean(tr_b[-win:]))
-                if (relchg < tol_conv and res_m[-1] < tol_resid and avg_trend < tol_trend and res_b[-1] < tol_resid and avg_trend_b < tol_trend):
+                relchg_b = abs((vel_b[-1] - vel_b[-win]) / max(vel_b[-win], 1e-30))
+                avg_trend = float(np.mean(tr_m[-win:]))
+                avg_trend_b = float(np.mean(tr_b[-win:]))
+                if (relchg < tol_conv and relchg_b < tol_conv and res_m[-1] < tol_resid
+                        and avg_trend < tol_trend and res_b[-1] < tol_resid and avg_trend_b < tol_trend):
                     conv_counter += 1
                     if conv_counter >= win:
                         converged = True
@@ -396,8 +401,6 @@ def run(args):
                 last_print = now
             if args.courtesy and cycle % (args.check_interval * 20) == 0:
                 waited += courtesy_wait(bus, f"at step {cycle}")
-        bare.step(k)
-        myel.step(k)
     cp.cuda.Stream.null.synchronize()
     wall_s = time.time() - t0 - waited
     uxb, uyb = bare.macros(k)
@@ -412,7 +415,11 @@ def run(args):
                converged=bool(converged), wall_time_s=wall_s, steps_per_s=cycle / max(wall_s, 1e-9),
                mean_vel_bare=float(sb[fb].mean()), mean_vel_myelin=float(sm[fm].mean()),
                mean_vel_ecs=float(sm[ecs].mean()) if ecs.any() else float("nan"),
-               crit_myelin=dict(resid=res_m[-1] if res_m else None), crit_bare=dict(resid=res_b[-1] if res_b else None),
+               crit_myelin=dict(resid=res_m[-1] if res_m else None, relchg=relchg if converged else None,
+                                 trend=avg_trend if converged else None),
+               crit_bare=dict(resid=res_b[-1] if res_b else None, relchg=relchg_b if converged else None,
+                              trend=avg_trend_b if converged else None),
+               tolerances=dict(relchg=tol_conv, resid=tol_resid, trend=tol_trend, consecutive=win),
                courtesy_wait_s=waited, reference=ref)
     # density range over the fluid: the weak-compressibility error of an inlet-velocity / outlet-pressure set-up is of the order of this spread
     for name_c, cond, fl in (("bare", bare, fb), ("myelin", myel, fm)):
@@ -442,6 +449,8 @@ def run(args):
         res["poiseuille_rel_max"] = float(np.max(np.abs(prof - exact)) / np.max(exact))
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     json.dump(res, open(args.out, "w", encoding="utf-8"), indent=1)
+    if not converged:
+        raise RuntimeError(f"No convergence at {cycle} steps: diagnostic only, not exporting fields")
     if args.save_fields:
         np.savez_compressed(args.save_fields, ux_bare=cp.asnumpy(uxb).astype(np.float32), uy_bare=cp.asnumpy(uyb).astype(np.float32),
                             ux_myelin=cp.asnumpy(uxm).astype(np.float32), uy_myelin=cp.asnumpy(uym).astype(np.float32),
@@ -457,15 +466,15 @@ def main():
     ap.add_argument("--omega-plus", type=float, default=0.5)
     ap.add_argument("--magic", type=float, default=3.0 / 16.0)
     ap.add_argument("--umax", type=float, default=0.0005)
-    ap.add_argument("--drive", default="velocity", choices=["velocity", "force"],
+    ap.add_argument("--drive", default="force", choices=["velocity", "force"],
                     help="velocity: Zou-He inlet/outlet (given flux); force: periodic + uniform body force (given pressure gradient)")
     ap.add_argument("--uref", type=float, default=1e-3, help="force mode: Poiseuille centre-line speed of an empty channel of the same width")
     ap.add_argument("--dtype", default="float64", choices=["float32", "float64"])
     ap.add_argument("--max-steps", type=int, default=50_000_000)
-    ap.add_argument("--check-interval", type=int, default=500)
-    ap.add_argument("--tol-conv", type=float, default=1e-6)
-    ap.add_argument("--tol-resid", type=float, default=1e-5)
-    ap.add_argument("--tol-trend", type=float, default=1e-5)
+    ap.add_argument("--check-interval", type=int, default=2000)
+    ap.add_argument("--tol-conv", type=float, default=1e-7)
+    ap.add_argument("--tol-resid", type=float, default=1e-6)
+    ap.add_argument("--tol-trend", type=float, default=1e-6)
     ap.add_argument("--upsample", type=int, default=1)
     ap.add_argument("--crop", default="")
     ap.add_argument("--out", default="result.json")

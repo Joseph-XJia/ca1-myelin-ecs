@@ -3,19 +3,22 @@ geometry, dilution cap 0.6; 8 repeats per condition), in the conventions of the 
   - per connection and wrap count: transmission success (Wilson 95 % CI), AP propagation, conduction velocity, terminal AP peak, single PSP
     amplitude (all trials and successful trials), mean +- SEM;
   - Spearman rho of CV, terminal AP and PSP against wrap count (all trials);
-  - MY- = the lowest wrap count with 100 % transmission in every repeat, MY+ = the highest wrap count tested; Welch t-test and Mann-Whitney
-    for PSP amplitude, CV, terminal AP and the six Supp Fig 3 metrics (gated columns, as the figure scripts use them).
+  - MY- = the lowest wrap count with 100 % transmission in every repeat, MY+ = the highest wrap count tested.
+    Use the same matched-repeat comparisons as the figure builder.
 """
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from scipy import stats
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "figures" / "S3"))
+from s3_paired_stats import compare, prepare_metrics
 
 ABBR = {"pyramidal_to_pyramidal": "P-P", "pyramidal_to_interneuron": "P-I", "interneuron_to_pyramidal": "I-P",
         "interneuron_to_interneuron": "I-I"}
-SUPP = ["psp_variability_index_gated", "temporal_sum_amplitude_gated", "psp_total_energy_gated", "rise_time_gated", "decay_time_gated",
-        "max_dv_dt_gated", "half_width", "psp_time_to_peak"]
+SUPP = ["psp_variability_index_gated", "psp_total_energy_gated", "rise_time_gated", "decay_time_gated",
+        "max_dv_dt_gated", "half_width_gated", "psp_time_to_peak_gated"]
 
 
 def wilson(k, n, z=1.96):
@@ -37,7 +40,9 @@ def ms(x):
 
 
 def main():
-    d = pd.read_csv(sys.argv[1], low_memory=False)
+    d = prepare_metrics(pd.read_csv(sys.argv[1], low_memory=False))
+    if len(d) != 272 or d.duplicated(["connection_type", "myelin_layers", "repeat"]).any():
+        raise ValueError("Incomplete or duplicated S3 design")
     d["succ"] = d["synaptic_transmission_success"].astype(str).str.lower().isin(["true", "1", "1.0"])
     d["prop"] = d["ap_propagation_success"].astype(str).str.lower().isin(["true", "1", "1.0"])
     for conn in ABBR:
@@ -61,16 +66,10 @@ def main():
         print(f"MY- = lowest wraps with 100 % success in all repeats: {lo_w}; MY+ = {hi_w}")
         if lo_w is None:
             continue
-        a, b = g[g.myelin_layers == lo_w], g[g.myelin_layers == hi_w]
         for col in ["single_psp_amplitude", "conduction_velocity", "terminal_ap_peak"] + SUPP:
-            xa, xb = pd.to_numeric(a[col], errors="coerce").dropna(), pd.to_numeric(b[col], errors="coerce").dropna()
-            if len(xa) < 2 or len(xb) < 2:
-                print(f"  {col:32s} MY- {ms(a[col])}  MY+ {ms(b[col])}  (too few)")
-                continue
-            t, pt = stats.ttest_ind(xa, xb, equal_var=False)
-            u, pu = stats.mannwhitneyu(xa, xb)
-            fold = xb.mean() / xa.mean() if xa.mean() != 0 else np.nan
-            print(f"  {col:32s} MY- {ms(xa)}  MY+ {ms(xb)}  MY+/MY- {fold:6.3f}  Welch p {pt:.2g}  MWU p {pu:.2g}")
+            result = compare(g, col)
+            print(f"  {col:32s} MY- {result['mean_minus']:.4g} MY+ {result['mean_plus']:.4g} "
+                  f"n={result['n_pairs']} {result['test_name']} p={result['p']:.3g}")
 
 
 if __name__ == "__main__":

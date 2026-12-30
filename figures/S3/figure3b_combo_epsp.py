@@ -395,6 +395,23 @@ def plot_combo(df, pre_type, conn_style, metric_col, metric_label, panel_tag, la
                                 labelspacing=0.3, borderaxespad=0.4)
     for text in legend.get_texts():
         text.set_fontweight('bold')
+    if show_comparison and rho_p_in_legend and LEGEND_INSIDE and pre_type == 'pyramidal' and metric_col == 'single_psp_amplitude':      # MY symbols stay visible
+        fig.canvas.draw()
+        left, right = max(myminus_layers_by_type.values()), myplus_layer
+        mark = [ax_line.transData.transform((v, tick_y)) for v in (left, right)]
+        r = 3.2 * fig.dpi / 72
+        box = legend.get_window_extent()
+        if any(box.x0 - r < m[0] < box.x1 + r and box.y0 - r < m[1] < box.y1 + r for m in mark):
+            frame = ax_line.get_window_extent()
+            legend.remove()
+            centre = ((mark[0][0] + mark[1][0]) / 2 - frame.x0) / frame.width
+            legend = ax_line.legend(loc='lower center', bbox_to_anchor=(centre, 0), fontsize=7, edgecolor='black', framealpha=0.92, facecolor='white',
+                                    handlelength=0.8, handletextpad=0.3, borderpad=0.3, labelspacing=0.25, borderaxespad=0.35)
+            for text in legend.get_texts():
+                text.set_fontweight('bold')
+            fig.canvas.draw()
+            box = legend.get_window_extent()
+            print(f'legend moved between the MY symbols, free {box.x0 - mark[0][0] - r:.1f} and {mark[1][0] - r - box.x1:.1f} px at {fig.dpi:.0f} dpi')
     ax_line.grid(True, linewidth=0.4, alpha=0.15, linestyle='--')
     ax_line.set_axisbelow(True)
 

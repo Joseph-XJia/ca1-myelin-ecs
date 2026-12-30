@@ -88,6 +88,7 @@ except ImportError as e:
 _REPO_ROOT_FOR_REV = os.path.dirname(_ROOT_S4)
 if _REPO_ROOT_FOR_REV not in sys.path:
     sys.path.insert(0, _REPO_ROOT_FOR_REV)
+from revcore import protocol as _protocol
 from revcore import flags as _rev_flags          # noqa: E402
 from revcore import pair_cell as _rev_pair       # noqa: E402
 from revcore import manifest as _rev_manifest    # noqa: E402
@@ -97,11 +98,7 @@ _SECTION1_DIR_FOR_ECS = _rev_flags.ecs_data_dir(_SECTION1_DIR_FOR_ECS)
 
 # Revision: release threshold of the NetCon at the output node by presynaptic class, as in Section_3
 # (the copied Section_4 used -20 mV for both classes although Methods and comments say "aligned with Section_3").
-NETCON_RELEASE_THRESHOLD_MV_PYR = -34.0
-NETCON_RELEASE_THRESHOLD_MV_INT = -28.0
-_rev_rt = _rev_flags.pair_release_threshold()     # Revision (NIMG_REV_PAIR_RELEASE_THRESHOLD_MV="pyr,int"; unset = as copied)
-if _rev_rt is not None:
-    NETCON_RELEASE_THRESHOLD_MV_PYR, NETCON_RELEASE_THRESHOLD_MV_INT = _rev_rt
+NETCON_RELEASE_THRESHOLD_MV_PYR, NETCON_RELEASE_THRESHOLD_MV_INT = _rev_flags.pair_release_threshold()
 
 
 def _netcon_release_threshold_for(pre_type):
@@ -1135,70 +1132,7 @@ class MyelinatedAxon:
 
 # ---------------------- Myelin parameter update function ----------------------
 def load_morphology_files():
-    """Load multiple morphology files and create morphology library - adapted from Section_6"""
-    morphology_data = {
-        'pyramidal': [],    # Pyramidal cell morphology library
-        'interneuron': [],  # Interneuron morphology library
-    }
-
-    try:
-        pyramidal_files = ['c10261.CNG.swc', 'c11471.CNG.swc', 'c20465.CNG.swc']
-        for file in pyramidal_files:
-            try:
-                file_path = os.path.join('Section_4', 'neuron_morphologies', 'pyramidal_neuron', file)
-                if os.path.exists(file_path):
-                    morphology_data['pyramidal'].append(file_path)
-                    print(f"Successfully loaded pyramidal morphology: {file_path}")
-                else:
-                    # Try alternative paths
-                    alt_paths = [
-                        os.path.join('Section_4', file),
-                        os.path.join('.', file),
-                        file
-                    ]
-                    for alt_path in alt_paths:
-                        if os.path.exists(alt_path):
-                            morphology_data['pyramidal'].append(alt_path)
-                            print(f"Successfully loaded pyramidal morphology: {alt_path}")
-                            break
-            except Exception as e:
-                print(f"Error loading pyramidal morphology {file}: {e}")
-                
-        # Interneuron morphology (choose 1 of 2) - same as Section_6
-        interneuron_files = ['TF35-Axo-axonic-cell.CNG.swc', 'DL43j_LK.CNG.swc']
-        for file in interneuron_files:
-            try:
-                file_path = os.path.join('Section_4', 'neuron_morphologies', 'interneuron', file)
-                if os.path.exists(file_path):
-                    morphology_data['interneuron'].append(file_path)
-                    print(f"Successfully loaded interneuron morphology: {file_path}")
-                else:
-                    # Try alternative paths
-                    alt_paths = [
-                        os.path.join('Section_4', file),
-                        os.path.join('.', file),
-                        file
-                    ]
-                    for alt_path in alt_paths:
-                        if os.path.exists(alt_path):
-                            morphology_data['interneuron'].append(alt_path)
-                            print(f"Successfully loaded interneuron morphology: {alt_path}")
-                            break
-            except Exception as e:
-                print(f"Error loading interneuron morphology {file}: {e}")
-                
-        # Verify that at least one morphology file is loaded for each cell type
-        for cell_type, morphologies in morphology_data.items():
-            if not morphologies:
-                print(f"Warning: No morphology files loaded for {cell_type}!")
-            else:
-                print(f"Loaded {len(morphologies)} morphology files for {cell_type}")
-                
-    except Exception as e:
-        print(f"Error loading morphology files: {e}")
-        return {}
-        
-    return morphology_data
+    return _protocol.morphology_paths(4)
 
 def find_morphology_file(filename):
     """Find morphology file, check multiple possible locations - adapted from Section_6"""
@@ -3000,8 +2934,7 @@ def create_synapse(cell, pre_type, post_type, config, varied_params_dict=None, m
             if _rev_site_mode == "basal":
                 _rev_site_info = _rev_pair.basal_site(cell)
                 if _rev_site_info is None:
-                    logging.warning("[REV] no first-order basal dendrite: the synapse goes to the first dendrite")
-                    _rev_site_mode = "first_dendrite"
+                    raise RuntimeError("No basal target in the selected CA1 reconstruction")
                 else:
                     dend_section = _rev_site_info["section"]
                     _rev_site_x = float(_rev_site_info["x"])
@@ -3264,59 +3197,10 @@ def simulate_connection(pre_type, post_type, config, myelin_manager=None, time_s
         
         logging.info(f"Start continuous dynamic simulation: {pre_type} -> {post_type}, total time: {total_time}ms")
         
-        # Select morphology files - use fixed pyramidal-pyramidal and interneuron-interneuron combinations (consistent with Section 1)
-        # Fixed model combinations, ensure reproducible results - use full paths from morphology_data
-        model_combinations = {}
-        if hasattr(config, 'morphology_data') and config.morphology_data:
-            pyr_files = config.morphology_data.get('pyramidal', [])
-            int_files = config.morphology_data.get('interneuron', [])
-            
-            if pyr_files and int_files:
-                model_combinations = {
-                    ('pyramidal', 'pyramidal'): (pyr_files[0], pyr_files[1] if len(pyr_files) > 1 else pyr_files[0]),
-                    ('pyramidal', 'interneuron'): (pyr_files[0], int_files[0]),
-                    ('interneuron', 'pyramidal'): (int_files[1] if len(int_files) > 1 else int_files[0], pyr_files[0]),
-                    ('interneuron', 'interneuron'): (int_files[1] if len(int_files) > 1 else int_files[0], int_files[0])
-                }
-        
-        # Fallback to original filenames if morphology_data is not available
-        if not model_combinations:
-            model_combinations = {
-                ('pyramidal', 'pyramidal'): ('c10261.CNG.swc', 'c11471.CNG.swc'),
-                ('pyramidal', 'interneuron'): ('c10261.CNG.swc', 'TF35-Axo-axonic-cell.CNG.swc'),
-                ('interneuron', 'pyramidal'): ('DL43j_LK.CNG.swc', 'c11471.CNG.swc'),
-                ('interneuron', 'interneuron'): ('DL43j_LK.CNG.swc', 'TF35-Axo-axonic-cell.CNG.swc')
-            }
-        
-        connection_key = (pre_type, post_type)
-        if connection_key in model_combinations:
-            pre_morph_file, post_morph_file = model_combinations[connection_key]
-            logging.info(f"Using fixed model combinations: {pre_morph_file} -> {post_morph_file}")
-        else:
-            # Default random selection (as backup) - use full paths from morphology_data
-            import random
-            if hasattr(config, 'morphology_data') and config.morphology_data:
-                pyr_files = config.morphology_data.get('pyramidal', [])
-                int_files = config.morphology_data.get('interneuron', [])
-                
-                if pre_type == 'pyramidal' and pyr_files:
-                    pre_morph_file = random.choice(pyr_files)
-                elif pre_type == 'interneuron' and int_files:
-                    pre_morph_file = random.choice(int_files)
-                else:
-                    pre_morph_file = random.choice(config.morph_files[pre_type])
-                
-                if post_type == 'pyramidal' and pyr_files:
-                    post_morph_file = random.choice([f for f in pyr_files if f != pre_morph_file])
-                elif post_type == 'interneuron' and int_files:
-                    post_morph_file = random.choice([f for f in int_files if f != pre_morph_file])
-                else:
-                    post_morph_file = random.choice([f for f in config.morph_files[post_type] if f != pre_morph_file])
-            else:
-                pre_morph_file = random.choice(config.morph_files[pre_type])
-                post_morph_file = random.choice([f for f in config.morph_files[post_type] if f != pre_morph_file])
-            logging.warning(f"Using random model combinations: {pre_morph_file} -> {post_morph_file}")
-        
+        pre_morph_file, post_morph_file = _protocol.pair_files(config.morphology_data, pre_type, post_type)
+        if USE_BALL_STICK_MODEL:
+            raise ValueError("The CA1 rerun requires the verified SWCs")
+
         # Create neurons (support fast ball-and-stick mode for debug)
         if USE_BALL_STICK_MODEL:
             pre_cell = create_ball_stick_cell(pre_morph_file, config)
@@ -3456,100 +3340,21 @@ def simulate_connection(pre_type, post_type, config, myelin_manager=None, time_s
         #   1. Try recording-point candidates with "node" label AND verified HH mechanism.
         #   2. If none found, walk backwards from terminal to find nearest HH section.
         #   3. Only fall back to soma if no HH section exists in the axon.
-        pre_sec = pre_cell.soma
+        pre_sec = _rev_pair.terminal_source(pre_cell)
         netcon_source_x = 0.5
-        threshold = -55.0
-        netcon_source_mode = "soma_default"
-        if axon_sections_netcon and recording_points_sel:
-            try:
-                node_entries = []
-                _chain_node_idx = _list_ranvier_node_section_indices(axon_sections_netcon)
-                if (getattr(pre_cell, '_rev_chain', None) is not None and _rev_flags.pair_output_at_last_node()
-                        and len(_chain_node_idx) >= 1):
-                    # Revision: release is triggered at the LAST node of the chain, i.e. after the
-                    # spike has travelled the whole axon.  The second node (below, as copied) lies
-                    # one internode from the start of the chain, so the "terminal" potential there
-                    # is the electrotonic remnant of the spike at the first node.
-                    # NIMG_REV_PAIR_OUTPUT_AT_LAST_NODE=0 restores the second node.
-                    node_entries = [(_chain_node_idx[-1], 'last node (netcon)')]
-                elif len(_chain_node_idx) >= 2:
-                    node_entries = [(_chain_node_idx[1], 'Node-2 (netcon, near)')]
-                elif len(_chain_node_idx) == 1:
-                    node_entries = [(_chain_node_idx[0], 'Node-1 (netcon, near)')]
-                else:
-                    for item in recording_points_sel:
-                        if len(item) < 2:
-                            continue
-                        idx, point_type = item[0], item[1]
-                        if 'node' in str(point_type).lower() and idx < len(axon_sections_netcon):
-                            candidate_sec = axon_sections_netcon[idx]
-                            candidate_sec.push()
-                            has_hh = hasattr(candidate_sec(0.5), 'hh')
-                            h.pop_section()
-                            if not has_hh:
-                                logging.warning(
-                                    f"NetCon candidate sec_idx={idx} labelled as '{point_type}' "
-                                    f"but has NO HH mechanism — skipping"
-                                )
-                                continue
-                            node_entries.append((idx, point_type))
-                    node_entries.sort(key=lambda x: x[0])
-                if node_entries:
-                    src_idx, _ = node_entries[-1]
-                    pre_sec = axon_sections_netcon[src_idx]
-                    netcon_source_x = 0.5
-                    threshold = _netcon_release_threshold_for(pre_type)
-                    netcon_source_mode = "distal_axon_node"
-                    logging.info(
-                        f"NetCon source: distal axon node sec_idx={src_idx}, threshold={threshold}"
-                    )
-                else:
-                    # Phase 2: walk backwards from terminal to find nearest HH section
-                    found_hh = False
-                    for back_idx in range(len(axon_sections_netcon) - 1, -1, -1):
-                        sec = axon_sections_netcon[back_idx]
-                        sec.push()
-                        has_hh = hasattr(sec(0.5), 'hh')
-                        h.pop_section()
-                        if has_hh:
-                            pre_sec = sec
-                            netcon_source_x = 0.5
-                            threshold = _netcon_release_threshold_for(pre_type)
-                            found_hh = True
-                            netcon_source_mode = "distal_axon_hh_scan"
-                            logging.info(
-                                f"NetCon source: backward scan found HH at axon sec_idx={back_idx}, "
-                                f"threshold={threshold}"
-                            )
-                            break
-                    if not found_hh:
-                        if NETCON_ALLOW_SOMA_FALLBACK:
-                            netcon_source_mode = "soma_fallback"
-                            logging.warning(
-                                "No HH section in entire axon — using soma as NetCon source (threshold=-55)"
-                            )
-                        else:
-                            threshold = float(NETCON_DISABLE_THRESHOLD_MV)
-                            netcon_source_mode = "disabled_no_distal_hh"
-                            logging.warning(
-                                "No HH section in entire axon — NetCon disabled (NETCON_ALLOW_SOMA_FALLBACK=False)"
-                            )
-            except Exception as e:
-                if NETCON_ALLOW_SOMA_FALLBACK:
-                    netcon_source_mode = "soma_fallback"
-                    logging.warning(f"NetCon fallback to soma: {e}")
-                else:
-                    threshold = float(NETCON_DISABLE_THRESHOLD_MV)
-                    netcon_source_mode = "disabled_selection_error"
-                    logging.warning(f"NetCon selection failed; disabled: {e}")
+        netcon_source_mode = "distal_axon_node"
+        threshold = _netcon_release_threshold_for(pre_type)
 
         delay = S4_NETCON_DELAY_MS_OVERRIDE if S4_NETCON_DELAY_MS_OVERRIDE is not None else 0.5
-        synapse_nc_delay_hint = float(delay)
         netcon_release_threshold = float(threshold)
         pre_sec.push()
         w_scale_init = _mech1_presynaptic_weight_factor(float(initial_layers), pre_type)
         netcon_base_weight = float(weight) / w_scale_init if w_scale_init > 1e-12 else float(weight)
         nc = h.NetCon(pre_sec(netcon_source_x)._ref_v, syn, threshold, delay, 0.0)
+        release_times = h.Vector()
+        nc.record(release_times)
+        if float(nc.threshold) != threshold:
+            raise RuntimeError("The live NetCon is using another threshold")
         try:
             nc.weight[0] = float(weight)
         except Exception:
@@ -3578,7 +3383,7 @@ def simulate_connection(pre_type, post_type, config, myelin_manager=None, time_s
         phase_duration = total_time / 5
 
         # Arrange stimulation for each myelin dynamic phase
-        # Fixed stimulation times within each phase: 100ms (single), 250ms (paired_1st), 260ms (paired_2nd)
+        # Phase-relative stimuli: +100, +250, and +250 + configured ISI.
         # This gives ~100ms for membrane equilibration before first stim, and allows natural PSP development
         stim_times = []
         stim_info = []  # Record stimulation information for analysis
@@ -3603,7 +3408,7 @@ def simulate_connection(pre_type, post_type, config, myelin_manager=None, time_s
                              f"at +100 ms (analysed to +250 ms); not given")
             
             # 2. Paired overlapping PSP stimulation - at 250ms and 250+STIM_PAIR_ISI_MS into the phase
-            STIM_PAIR_ISI_MS = S4_STIM_ISI_MS_OVERRIDE if S4_STIM_ISI_MS_OVERRIDE is not None else 2.0
+            STIM_PAIR_ISI_MS = S4_STIM_ISI_MS_OVERRIDE if S4_STIM_ISI_MS_OVERRIDE is not None else 8.0
             paired_stim1_time = phase_start + 250
             paired_stim2_time = phase_start + 250 + STIM_PAIR_ISI_MS
             if paired_stim1_time + 150.0 <= _phase_end + 1e-9:
@@ -3819,15 +3624,20 @@ def simulate_connection(pre_type, post_type, config, myelin_manager=None, time_s
         # Track update count for debug logging
         _update_call_count = [0]  # Use list to allow modification in nested function
         
-        def update_myelin_during_simulation():
+        applied_pre = {}
+        applied_post = {}
+
+        def applied_state(stim_ms):
+            tick = max(t for t in applied_pre if t <= stim_ms)
+            return tick, applied_pre[tick]
+
+        def update_myelin_during_simulation(current_time):
             """Dynamically update myelin parameters during simulation"""
-            current_time = h.t
             
             # 
-            # Log at all stimulation times (100, 250, 260 for phase 1, etc.)
+            # Use the actual stimuli, including unequal phases and ISI controls.
             _update_call_count[0] += 1
-            # All stim times for 5 phases (10ms paired interval, aligned with Section_3)
-            all_stim_times = [100, 250, 260, 600, 750, 760, 1100, 1250, 1260, 1600, 1750, 1760, 2100, 2250, 2260]
+            all_stim_times = [s['time'] for s in stim_info]
             is_near_stim = any(abs(current_time - st) <= 2 for st in all_stim_times)
             if is_near_stim or _update_call_count[0] <= 2:
                 import json
@@ -3871,6 +3681,23 @@ def simulate_connection(pre_type, post_type, config, myelin_manager=None, time_s
             post_cell.base_v_rest = config.v_init
             post_cell.current_repeat_index = repeat_index
             post_cell.current_myelin_layers = post_layers
+            # Updating an attribute on the Python cell alone does not update NEURON.
+            for cell, kind, axon, wraps in (
+                (pre_cell, pre_type, pre_myelinated_axon, pre_layers),
+                (post_cell, post_type, post_myelinated_axon, post_layers),
+            ):
+                if axon is None or axon.num_layers != wraps or not 2 <= wraps <= _protocol.FULL_WRAPS[kind]:
+                    raise RuntimeError(f"Axon/volume state mismatch: {kind} at {current_time} ms")
+                rest = calculate_dynamic_resting_potential(wraps, config.v_init, kind, cell=cell,
+                                                           repeat_index=repeat_index)
+                apply_resting_potential_to_cell(cell, rest, kind, myelin_layers=wraps,
+                                                repeat_index=repeat_index, base_v_rest=config.v_init)
+            # The trajectory generator has no cell diameter. Report the g-ratio
+            # of the constructed presynaptic chain, not a 1-um reference fibre.
+            diameter = float(pre_cell.rev["chain_diam_um"])
+            g_actual = diameter / (diameter + 2 * pre_thickness)
+            applied_pre[current_time] = (pre_thickness, pre_layers, g_actual, pre_myelin_index)
+            applied_post[current_time] = int(post_layers)
             
             # Update dynamic reversal potential for synapse
             if syn is not None:
@@ -4009,19 +3836,6 @@ def simulate_connection(pre_type, post_type, config, myelin_manager=None, time_s
         # to 0.63 ms half-width (run/test_s6_ap_width.py).  Unset = 37 as published.
         h.celsius = _rev_flags.hh_celsius(h.celsius)
 
-        dedicated_probe_result = None
-        if axon_sections_netcon and recording_points_sel:
-            try:
-                dedicated_probe_result = run_dedicated_conduction_probe(
-                    pre_cell, axon_sections_netcon, recording_points_sel, config,
-                    pre_type=pre_type, v_init=initial_pre_v_rest)
-                if dedicated_probe_result:
-                    logging.info(
-                        f"[CV S3 probe @ t=0 myelin] {dedicated_probe_result['velocity']:.3f} m/s "
-                        f"({dedicated_probe_result.get('velocity_um_per_ms', 0):.1f} μm/ms)")
-            except Exception as e:
-                logging.warning(f"Dedicated CV probe before main run failed: {e}")
-
         # [REV] NIMG_REV_SECONDORDER (Crank-Nicolson); unset = NEURON default (backward Euler)
         try:
             if _rev_flags.secondorder() is not None:
@@ -4091,10 +3905,11 @@ def simulate_connection(pre_type, post_type, config, myelin_manager=None, time_s
         next_ckpt_t = float(h.t) + ckpt_interval
 
         while float(h.t) < float(total_time) - 1e-9:
-            if update_times and update_counter < len(update_times) - 1 and float(h.t) >= update_times[update_counter]:
+            if update_counter < len(update_times) and float(h.t) + 1e-7 >= update_times[update_counter]:
                 # Always advance update_counter so skipped ticks do not queue up and flush after the window.
-                if not (_psp_hold and _t_in_psp_hold(float(h.t))):
-                    update_myelin_during_simulation()
+                tick = update_times[update_counter]
+                if not (_psp_hold and _t_in_psp_hold(tick)):
+                    update_myelin_during_simulation(tick)
                 if update_counter % 50 == 0:
                     logging.info(f"Simulation progress: {h.t:.1f}ms / {total_time}ms")
                 update_counter += 1
@@ -4169,12 +3984,9 @@ def simulate_connection(pre_type, post_type, config, myelin_manager=None, time_s
             v_pre_array = np.asarray(v_pre_raw)
             v_post_array = np.asarray(v_post_raw)
 
-        v_netcon_src_array = None
-        try:
-            if v_netcon_src is not None:
-                v_netcon_src_array = np.asarray(v_netcon_src)
-        except Exception:
-            v_netcon_src_array = None
+        v_netcon_src_array = np.asarray(v_netcon_src, dtype=float)
+        if v_netcon_src_array.shape != t_array.shape:
+            raise RuntimeError("Missing or truncated terminal recording")
         
         # Convert axon recordings
         axon_vs_array = []
@@ -4203,28 +4015,17 @@ def simulate_connection(pre_type, post_type, config, myelin_manager=None, time_s
                     axon_locations.append(0.0)
         
         # 
-        # Debug: Analyze AP peaks at each stimulation time (10ms paired interval, aligned with Section_3)
-        # Also check axon voltage to compare with soma voltage
-        # NOTE: This must be AFTER axon_vs_array is defined
+        # Diagnostic: no window may include a subsequent stimulus.
         import json
-        # Note: os is already imported at top of file
-        all_stim_times_for_analysis = [100, 250, 260, 600, 750, 760, 1100, 1250, 1260, 1600, 1750, 1760, 2100, 2250, 2260]
         ap_detection_results = []
-        for st in all_stim_times_for_analysis:
-            # Find peak in 15ms window after stimulation
-            window_mask = (t_array >= st) & (t_array <= st + 15)
+        for i, st in enumerate(stim_times):
+            stop = min(st + 15, stim_times[i+1] if i+1 < len(stim_times) else total_time)
+            window_mask = (t_array >= st) & (t_array < stop)
             if np.any(window_mask):
-                # Soma peak
-                v_soma_window = v_pre_array[window_mask]
-                soma_peak_v = float(np.max(v_soma_window))
-                soma_is_ap = bool(soma_peak_v > 0)
-                # Axon peak (use first axon recording if available)
-                axon_peak_v = None
-                axon_is_ap = None
-                if axon_vs_array and len(axon_vs_array) > 0 and axon_vs_array[0] is not None:
-                    v_axon_window = axon_vs_array[0][window_mask]
-                    axon_peak_v = float(np.max(v_axon_window))
-                    axon_is_ap = bool(axon_peak_v > 0)
+                soma_peak_v = float(np.max(v_pre_raw[window_mask]))
+                soma_is_ap = _rev_pair.crossing_time(t_array, v_pre_raw, _protocol.SOMA_MV, st, stop) is not None
+                axon_peak_v = float(np.max(v_netcon_src_array[window_mask]))
+                axon_is_ap = _rev_pair.crossing_time(t_array, v_netcon_src_array, _protocol.AXON_MV, st, stop) is not None
                 ap_detection_results.append({
                     "stim_time": st, 
                     "soma_peak_v": soma_peak_v, 
@@ -4241,34 +4042,13 @@ def simulate_connection(pre_type, post_type, config, myelin_manager=None, time_s
         
         logging.info(f"Simulation completed, data length: {len(t_array)} points, time range: {t_array[0]:.1f}-{t_array[-1]:.1f}ms")
         
-        ap_propagation = None
-        phase_stim_for_cv = {}
-        if phase_names and len(phase_names) >= 5:
-            _single_stims = [100, 600, 1100, 1600, 2100]
-            for pname, st in zip(phase_names[:5], _single_stims):
-                phase_stim_for_cv[pname] = st
-        if axon_vs_array and len(axon_vs_array) > 0:
-            ap_propagation = build_ap_propagation_metrics_s3(
-                t_array, v_pre_array, axon_vs_array, recording_points,
-                dedicated_probe_result, phase_stim_for_cv, axon_sections=axon_sections,
-                pre_type=pre_type)
-            logging.info(
-                f"AP/CV (S3 node12): detected={ap_propagation['ap_detected']}, "
-                f"cv={ap_propagation['conduction_velocity_m_per_s']:.3f} m/s "
-                f"method={ap_propagation.get('cv_method')}")
-
-        # Revision: conduction along the whole presynaptic chain for the single stimulus of every
-        # phase.  Velocity = distance between the centres of the first and the last node /
-        # difference of their upward crossings of -20 mV; no velocity when the last node does not
-        # cross -20 mV.  The values above (two recording points about 100 um apart near the start
-        # of the chain, or the separate probe run made before the main run) are kept unchanged in
-        # 'ap_propagation'.
+        # Single source of truth: first-to-last-node 0 mV crossings on the same stimulus.
         _rev_conduction = None
         if _rev_node_vecs:
             _rev_traces = [np.array(_v.as_numpy(), dtype=float) for _v in _rev_node_vecs]
             _rev_tn = np.asarray(t_array, dtype=float)
 
-            def _rev_count_up(_v, _t0, _t1, _level=-20.0):
+            def _rev_count_up(_v, _t0, _t1, _level=_protocol.AXON_MV):
                 _v = np.asarray(_v, dtype=float)
                 _n = min(_v.size, _rev_tn.size)
                 _sel = (_rev_tn[:_n] >= _t0) & (_rev_tn[:_n] < _t1)
@@ -4290,27 +4070,36 @@ def simulate_connection(pre_type, post_type, config, myelin_manager=None, time_s
                 _rev_t1 = _rev_pair_t[0] if _rev_pair_t else _rev_t0 + 150.0
                 _rev_c = _rev_pair.chain_conduction(
                     _rev_tn, _rev_traces, _rev_chain_pre["node_mid_um"],
-                    t_from=_rev_t0, t_to=_rev_t1, level=-20.0,
+                    t_from=_rev_t0, t_to=_rev_t1, level=_protocol.AXON_MV,
                     release_threshold=float(netcon_release_threshold), soma_trace=v_pre_raw,
                 )
                 _rev_c['stim_ms'] = _rev_t0
-                _rev_c['layers_at_stim'] = int(myelin_manager.calculate_myelin_parameters(
-                    _rev_t0, cell_type=pre_type, is_tracked_neuron=False)[1])
-                _rev_c['myelin_index_at_stim'] = float(myelin_manager.calculate_myelin_parameters(
-                    _rev_t0, cell_type=pre_type, is_tracked_neuron=False)[3])
-                _rev_c['n_spikes_soma'] = _rev_count_up(v_pre_raw, _rev_t0, _rev_t1)
+                at, state = applied_state(_rev_t0)
+                _rev_c.update(layers_at_stim=int(state[1]), myelin_index_at_stim=float(state[3]),
+                              applied_update_ms=at, post_layers_at_stim=applied_post[at])
+                _rev_c['n_spikes_soma'] = _rev_count_up(v_pre_raw, _rev_t0, _rev_t1, _protocol.SOMA_MV)
                 _rev_c['n_spikes_first_node'] = _rev_count_up(_rev_traces[0], _rev_t0, _rev_t1)
                 _rev_c['n_spikes_last_node'] = _rev_count_up(_rev_traces[-1], _rev_t0, _rev_t1)
                 _rev_conduction['phases'][_rev_phase] = _rev_c
             # whole run: spikes at the soma, the first and the last node (15 stimuli are given)
             _rev_conduction['n_stimuli'] = int(len(stim_times))
-            _rev_conduction['n_spikes_soma'] = _rev_count_up(v_pre_raw, 0.0, float(total_time) + 1.0)
+            _rev_conduction['n_spikes_soma'] = _rev_count_up(v_pre_raw, 0.0, float(total_time) + 1.0, _protocol.SOMA_MV)
             _rev_conduction['n_spikes_first_node'] = _rev_count_up(_rev_traces[0], 0.0, float(total_time) + 1.0)
             _rev_conduction['n_spikes_last_node'] = _rev_count_up(_rev_traces[-1], 0.0, float(total_time) + 1.0)
             logging.info("[REV] conduction per phase: " + "; ".join(
                 f"{_k}: L={_c.get('layers_at_stim')}, last node {_c.get('peak_last_node_mV')} mV, "
                 f"v={_c.get('velocity_m_s')}" for _k, _c in _rev_conduction['phases'].items()))
             del _rev_traces
+        if _rev_conduction is None:
+            raise RuntimeError("No active chain recorded for the changing pair")
+        initial = _rev_conduction['phases']['initial']
+        cv = initial['velocity_m_s']
+        ap_propagation = dict(
+            ap_detected=initial['reaches_last_node'], cv_method="first_to_last_node",
+            conduction_velocity=cv, conduction_velocity_m_per_s=cv,
+            conduction_velocity_um_per_ms=None if cv is None else 1000 * cv,
+            per_phase_cv_m_per_s={ph: item['velocity_m_s'] for ph, item in _rev_conduction['phases'].items()},
+        )
         
         # ============= Improved PSP analysis section =============
         # Analyze PSP response for each stimulus - improved version, correctly handling complete paired PSP
@@ -4329,37 +4118,30 @@ def simulate_connection(pre_type, post_type, config, myelin_manager=None, time_s
             paired_2nd_stims = [(time, typ, idx) for time, typ, idx in phase_stims if typ == 'paired_2nd']
             
             # Process single stimuli
+            if len(single_stims) != 1 and (paired_1st_stims or paired_2nd_stims):
+                raise RuntimeError(f"Missing single-pulse baseline for {phase_name}")
             for stim_time, stim_type, stim_idx in single_stims:
                 next_stim_time = paired_1st_stims[0][0] if paired_1st_stims else (stim_time + 150.0)
-                thickness, num_layers, g_ratio, myelin_index = myelin_manager.calculate_myelin_parameters(
-                    stim_time, cell_type=pre_type, is_tracked_neuron=False)
-                psp_trigger = _psp_trigger_start_for_stim(
-                    t_array, v_pre_array, stim_time, next_stim_time, delay_ms=synapse_nc_delay_hint
-                )
+                applied_at, state = applied_state(stim_time)
+                thickness, num_layers, g_ratio, myelin_index = state
+                nominal = myelin_manager.calculate_myelin_parameters(stim_time, cell_type=pre_type,
+                                                                      is_tracked_neuron=False)
+                measurement = _rev_conduction["phases"][phase_name]
+                soma_onset = measurement["t_cross_soma_ms"]
                 psp_metrics = analyze_psp(
-                    t_array,
-                    v_post_array,
-                    is_epsp=(pre_type == 'pyramidal'),
-                    stim_start=psp_trigger,
-                    config=config,
-                    next_stim_start=next_stim_time,
+                    t_array, v_post_array, is_epsp=(pre_type == 'pyramidal'),
+                    stim_start=stim_time, config=config, next_stim_start=next_stim_time,
                 )
-                psp_metrics['trigger_start'] = float(psp_trigger)
-                psp_metrics['stim_ms'] = float(stim_time)
-                psp_metrics['trigger_mode'] = (
-                    'pre_ap_aligned' if abs(psp_trigger - float(stim_time)) > 0.05 else 'stim_aligned'
-                )
-                term_peak = _terminal_ap_peak_after_stim(
-                    t_array, v_netcon_src_array, stim_time, window_ms=15.0
-                ) if v_netcon_src_array is not None else None
-                if v_netcon_src_array is not None and 'disabled' not in str(netcon_source_mode).lower():
-                    release_ok = (
-                        term_peak is not None and float(term_peak) >= float(netcon_release_threshold)
-                    )
-                    psp_metrics['terminal_ap_peak'] = term_peak
-                    psp_metrics['netcon_release_threshold'] = float(netcon_release_threshold)
-                    psp_metrics['synaptic_transmission_success'] = bool(release_ok)
-                
+                peak = psp_metrics['peak_time']
+                psp_metrics['time_to_peak'] = (float(peak - soma_onset)
+                    if soma_onset is not None and np.isfinite(peak) else np.nan)
+                psp_metrics.update(trigger_start=soma_onset, stim_ms=float(stim_time),
+                    nominal_index=float(nominal[3]), nominal_wraps=int(nominal[1]),
+                    trigger_mode="somatic_upcrossing", applied_update_ms=applied_at,
+                    terminal_ap_peak=measurement["peak_last_node_mV"],
+                    netcon_release_threshold=float(netcon_release_threshold),
+                    synaptic_transmission_success=_rev_pair.check_release(measurement, release_times))
+
                 psp_result = {
                     'stim_time': stim_time,
                     'stim_type': stim_type,
@@ -4385,20 +4167,15 @@ def simulate_connection(pre_type, post_type, config, myelin_manager=None, time_s
                 # Use complete paired PSP analysis function (returns same metrics twice for compatibility)
                 paired_metrics, _ = analyze_paired_psp_complete(
                     t_array, v_post_array, stim1_time, stim2_time, 
-                    is_epsp=(pre_type == 'pyramidal'), config=config)
+                    is_epsp=(pre_type == 'pyramidal'), config=config, baseline=psp_metrics['baseline'])
                 
-                # Get myelin parameters (use average of both time points for the complete response)
-                thickness1, num_layers1, g_ratio1, myelin_index1 = myelin_manager.calculate_myelin_parameters(
-                    stim1_time, cell_type=pre_type, is_tracked_neuron=False)
-                thickness2, num_layers2, g_ratio2, myelin_index2 = myelin_manager.calculate_myelin_parameters(
-                    stim2_time, cell_type=pre_type, is_tracked_neuron=False)
-                
-                # Average myelin parameters for the complete paired response
-                avg_thickness = (thickness1 + thickness2) / 2
-                avg_num_layers = (num_layers1 + num_layers2) / 2
-                avg_g_ratio = (g_ratio1 + g_ratio2) / 2
-                avg_myelin_index = (myelin_index1 + myelin_index2) / 2
-                
+                # Use the state actually applied during the hold, not the nominal trajectory.
+                first_at, state1 = applied_state(stim1_time)
+                second_at, state2 = applied_state(stim2_time)
+                if _psp_hold and not (applied_at == first_at == second_at):
+                    raise RuntimeError("Single and paired stimuli did not share one held state")
+                avg_thickness, avg_num_layers, avg_g_ratio, avg_myelin_index = np.mean([state1, state2], axis=0)
+
                 # Single complete paired PSP result
                 paired_psp_result = {
                     'stim_time': stim1_time,  # Use first stimulation time as reference
@@ -4473,7 +4250,7 @@ def simulate_connection(pre_type, post_type, config, myelin_manager=None, time_s
             for phase_name, data in paired_analysis.items():
                 paired_rec = next((r for r in psp_results
                                     if r.get('stim_phase') == phase_name and r.get('stim_type') == 'paired_complete'), None)
-                peak_v = (paired_rec['psp_metrics'].get('baseline', np.nan) + data.get('max_amplitude', 0)
+                peak_v = (paired_rec['psp_metrics']['baseline'] + paired_rec['psp_metrics']['signed_extremum_mV']
                           if paired_rec else np.nan)
                 diag_rows.append({
                     'phase': phase_name,
@@ -4597,14 +4374,16 @@ def simulate_connection(pre_type, post_type, config, myelin_manager=None, time_s
                 if _v.size != _rev_tn.size or _v.size == 0:
                     return None
                 _out = dict(peak_mV=float(np.max(_v)), min_mV=float(np.min(_v)),
-                            n_upward_crossings_0mV=int(np.count_nonzero((_v[:-1] <= 0.0) & (_v[1:] > 0.0))),
+                            soma_threshold_mV=_protocol.SOMA_MV,
+                            n_upward_crossings=int(np.count_nonzero((_v[:-1] <= _protocol.SOMA_MV)
+                                                                   & (_v[1:] > _protocol.SOMA_MV))),
                             phases={})
                 for _ph in phase_names:
                     _s = [float(_i['time']) for _i in stim_info if _i['phase'] == _ph and _i['type'] == 'single']
                     _p = [float(_i['time']) for _i in stim_info if _i['phase'] == _ph and _i['type'] == 'paired_1st']
                     if not _s:
                         continue
-                    _b = (_rev_tn >= _s[0] - 5.0) & (_rev_tn < _s[0] - 1.0)
+                    _b = (_rev_tn >= _s[0] - 5.0) & (_rev_tn <= _s[0] - 1.0)
                     _w = (_rev_tn >= _s[0]) & (_rev_tn < (_p[0] if _p else _s[0] + 150.0))
                     if not (np.any(_b) and np.any(_w)):
                         continue
@@ -4952,26 +4731,12 @@ def analyze_psp(t, v, baseline=None, is_epsp=True, stim_start=0, config=None, ne
 PAIRED_PSP_ENERGY_WINDOW_MS = 150.0
 
 
-def analyze_paired_psp_complete(t, v, stim1_time, stim2_time, is_epsp=True, config=None):
+def analyze_paired_psp_complete(t, v, stim1_time, stim2_time, is_epsp=True, config=None, *, baseline):
     logging.info(f"Complete paired PSP analysis: first stimulus={stim1_time:.1f}ms, second stimulus={stim2_time:.1f}ms, type={'EPSP' if is_epsp else 'IPSP'}")
     
-    baseline_window_size = 10
-    phase_start_guess = stim1_time - 250.0
-    if phase_start_guess >= 0:
-        anchor_start = phase_start_guess
-        anchor_end = phase_start_guess + (baseline_window_size - 1)
-    else:
-        anchor_start = max(0, stim1_time - baseline_window_size)
-        anchor_end = stim1_time - 1
-    baseline_mask = (t >= anchor_start) & (t <= anchor_end)
-    if np.any(baseline_mask):
-        baseline = np.mean(v[baseline_mask])
-    else:
-        baseline_start = max(0, stim1_time - baseline_window_size)
-        baseline_end = stim1_time - 1
-        baseline_mask = (t >= baseline_start) & (t <= baseline_end)
-        baseline = np.mean(v[baseline_mask]) if np.any(baseline_mask) else v[0]
-    
+    if baseline is None or not np.isfinite(baseline):
+        raise ValueError("Paired PSP requires the same phase's single-pulse baseline")
+
     # Analyze complete paired response window
     # From first stimulation to well after second stimulation
     response_start = stim1_time + 1
@@ -5016,21 +4781,20 @@ def analyze_paired_psp_complete(t, v, stim1_time, stim2_time, is_epsp=True, conf
             total_auc = 0.0
             total_energy = 0.0
         
-        # Calculate summation as the integral of the complete paired response
-        # This represents the total effect of the paired stimulation as one process
-        summation = abs(max_amplitude)  # Use the maximum amplitude as the overall response strength
+        max_amplitude = max(0.0, float(max_amplitude))
         
         paired_metrics.update({
-            'max_amplitude': abs(max_amplitude),
+            'max_amplitude': max_amplitude,
+            'signed_extremum_mV': float(peak_value - baseline),
             'max_peak_time': t_response[peak_idx],
             'total_auc': total_auc,
             'total_energy': total_energy,
-            'summation': summation,
+            'summation': max_amplitude,
             'time_to_peak': t_response[peak_idx] - stim1_time
         })
         
-        logging.info(f"Complete paired PSP analysis: max_amplitude={abs(max_amplitude):.2f}mV, total_AUC={total_auc:.2f}mV·ms, total_energy={total_energy:.2f}mV²·ms")
-        logging.info(f"  Response summation={summation:.3f}mV, inter-stimulus interval={stim2_time - stim1_time:.1f}ms")
+        logging.info(f"Complete paired PSP analysis: max_amplitude={max_amplitude:.2f}mV, total_AUC={total_auc:.2f}mV·ms, total_energy={total_energy:.2f}mV²·ms")
+        logging.info(f"  Paired amplitude={max_amplitude:.3f}mV, inter-stimulus interval={stim2_time - stim1_time:.1f}ms")
     
     # Return in the same format for backward compatibility
     # But now both "PSP1" and "PSP2" contain the same complete metrics
@@ -5346,59 +5110,11 @@ def _terminal_ap_peak_after_stim(t, v_src, stim_time, window_ms=15.0):
     return float(np.max(v_np[:n][mask]))
 
 
-def _psp_trigger_start_for_stim(t, v_pre, stim_time, next_stim_time, delay_ms=0.5):
-    """Align PSP analysis to first presynaptic soma AP after IClamp (Section_3 pre_ap_aligned)."""
-    trigger = float(stim_time)
-    try:
-        soma_aps = detect_ap_events(t, v_pre, threshold=-40, neuron_type="pre-neuron")
-        upper = float(next_stim_time) - 0.5 if next_stim_time is not None else float(stim_time) + 200.0
-        valid = [
-            float(ap["time"]) for ap in (soma_aps or [])
-            if ap is not None and "time" in ap
-            and float(ap["time"]) >= float(stim_time) - 1.0
-            and float(ap["time"]) < upper
-        ]
-        if valid:
-            trigger = min(valid) + max(0.1, float(delay_ms))
-    except Exception as e:
-        logging.debug(f"PSP trigger alignment fallback to stim_time: {e}")
-    return trigger
 
 
-def detect_ap_events(t, v, threshold=-40, neuron_type="", chunk_size=10000):
-    if len(t) == 0 or len(v) == 0:
-        return []
-    
-    ap_events = []
-    n_points = len(t)
-    
-    for start_idx in range(0, n_points, chunk_size):
-        end_idx = min(start_idx + chunk_size, n_points)
-        chunk_t = t[start_idx:end_idx]
-        chunk_v = v[start_idx:end_idx]
-        
-        for i in range(1, len(chunk_v) - 1):
-            if chunk_v[i-1] < threshold and chunk_v[i] >= threshold:
-                peak_idx = i
-                peak_v = chunk_v[i]
-                
-                for j in range(i, min(i + 20, len(chunk_v))):
-                    if chunk_v[j] > peak_v:
-                        peak_v = chunk_v[j]
-                        peak_idx = j
-                    elif chunk_v[j] < peak_v - 5:
-                        break
-                
-                global_idx = start_idx + peak_idx
-                global_time = t[global_idx]
-                
-                ap_events.append({
-                    'time': global_time,
-                    'peak': peak_v,
-                    'index': global_idx
-                })
-    
-    return ap_events
+
+def detect_ap_events(t, v, threshold=_protocol.SOMA_MV, neuron_type="", chunk_size=10000):
+    return _rev_pair.ap_events(t, v, threshold)
 
 
 def _parse_recording_point(point_info):
@@ -5456,7 +5172,7 @@ def _list_ranvier_node_section_indices(axon_sections):
     return indices
 
 
-def _first_ap_after_time(t, v, t_min_ms, threshold=-40.0):
+def _first_ap_after_time(t, v, t_min_ms, threshold=_protocol.AXON_MV):
     t = np.asarray(t, dtype=float)
     v = np.asarray(v, dtype=float)
     n = min(len(t), len(v))
@@ -5494,7 +5210,7 @@ def _node12_cv_pairing_s3(t, v_soma, axon_vs_array, recording_points, pre_type, 
     v_pre = np.asarray(v_soma, dtype=float) if v_soma is not None else None
     t_anchor = float(stim_time_ms) if stim_time_ms is not None else 0.0
     if v_pre is not None and v_pre.size >= 2:
-        soma_ev = _first_ap_after_time(t_np, v_pre, t_anchor)
+        soma_ev = _first_ap_after_time(t_np, v_pre, t_anchor, threshold=_protocol.SOMA_MV)
         if soma_ev is not None:
             t_anchor = float(soma_ev['time']) + 0.001
 
@@ -5521,9 +5237,7 @@ def _node12_cv_pairing_s3(t, v_soma, axon_vs_array, recording_points, pre_type, 
     expected_min = dist / 5000.0
     expected_max = dist / 100.0
     if dt < expected_min or dt > expected_max:
-        logging.warning(
-            f"[CV node12] 传导时间 {dt:.4f} ms 超出预期 [{expected_min:.4f}, {expected_max:.4f}] ms "
-            f"(dist={dist:.1f} μm); 仍计算但请与 Section_3 对照")
+        return None
     v_um_ms = dist / dt
     v_m_s = v_um_ms / 1000.0
     if v_m_s <= 0:
@@ -5776,7 +5490,7 @@ def analyze_axonal_ap_propagation(t, v_soma, axon_vs_array, axon_locations, myel
     detected_aps = []
     for i, v_axon in enumerate(axon_vs_array):
         if v_axon is not None and len(v_axon) > 0:
-            ap_events = detect_ap_events(t, v_axon, threshold=-40, neuron_type=f"axon_{i}")
+            ap_events = detect_ap_events(t, v_axon, threshold=_protocol.AXON_MV, neuron_type=f"axon_{i}")
             if ap_events:
                 detected_aps.append(ap_events[0])
             else:
@@ -5784,7 +5498,7 @@ def analyze_axonal_ap_propagation(t, v_soma, axon_vs_array, axon_locations, myel
         else:
             detected_aps.append(None)
     
-    soma_ap = detect_ap_events(t, v_soma, threshold=-40, neuron_type="soma")
+    soma_ap = detect_ap_events(t, v_soma, threshold=_protocol.SOMA_MV, neuron_type="soma")
     if not soma_ap:
         return ap_propagation
     
@@ -5815,13 +5529,13 @@ def calculate_conduction_velocity(t, v_soma, axon_sections, stim_time, v_axon):
     if not v_axon or len(v_axon) == 0:
         return 0.0
     
-    soma_ap = detect_ap_events(t, v_soma, threshold=-40, neuron_type="soma")
+    soma_ap = detect_ap_events(t, v_soma, threshold=_protocol.SOMA_MV, neuron_type="soma")
     if not soma_ap:
         return 0.0
     
     total_length = sum(sec.L for sec in axon_sections)
     
-    axon_ap = detect_ap_events(t, v_axon, threshold=-40, neuron_type="axon")
+    axon_ap = detect_ap_events(t, v_axon, threshold=_protocol.AXON_MV, neuron_type="axon")
     if not axon_ap:
         return 0.0
     
@@ -8410,6 +8124,10 @@ def _rev_manifest_fields(result, pre_type, post_type, repeat_idx):
         if r.get('stim_type') == 'single':
             d.update(
                 stim_ms=_num(r.get('stim_time')), layers=_num(r.get('num_layers')),
+                applied_update_ms=_num(m.get('applied_update_ms')),
+                nominal_layers=m['nominal_wraps'], nominal_index=m['nominal_index'],
+                g_ratio=_num(r.get('g_ratio')),
+                psp_peak_time_ms=_num(m.get('peak_time')),
                 myelin_index=_num(r.get('myelin_index')),
                 psp_amplitude_mV=_num(m.get('amplitude')), psp_baseline_mV=_num(m.get('baseline')),
                 psp_peak_value_mV=_num(m.get('peak_value')), psp_time_to_peak_ms=_num(m.get('time_to_peak')),
@@ -8422,6 +8140,8 @@ def _rev_manifest_fields(result, pre_type, post_type, repeat_idx):
         elif r.get('stim_type') == 'paired_complete':
             d.update(
                 paired_stim_ms=_num(r.get('stim_time')), paired_layers=_num(r.get('num_layers')),
+                paired_baseline_mV=_num(m.get('baseline')),
+                paired_signed_extremum_mV=_num(m.get('signed_extremum_mV')),
                 paired_max_amplitude_mV=_num(m.get('max_amplitude')),
                 paired_summation_mV=_num(m.get('summation')),
                 paired_total_auc_mV_ms=_num(m.get('total_auc')),
@@ -8431,17 +8151,15 @@ def _rev_manifest_fields(result, pre_type, post_type, repeat_idx):
     return dict(
         status="completed", section="Section_4",
         connection_type=f"{pre_type}_to_{post_type}", repeat=int(repeat_idx + 1),
-        ecs_source=f"Section_1 Simulation_{repeat_idx + 1}_*_New",
+        ecs_source=f"{_rev_flags.snapshot()['NIMG_REV_ECS_DATA_DIR']}/Simulation_{repeat_idx + 1}_*_New",
         biological_noise=bool(ENABLE_BIOLOGICAL_NOISE), simulation_state=str(SIMULATION_STATE),
         n_samples=int(len(t)) if t is not None else None,
         run=result.get('rev_run'), seeds=result.get('rev_seeds'), variation=result.get('rev_variation'),
         cells=result.get('rev_cells'), synapse=result.get('rev_synapse'), post=result.get('rev_post'),
         conduction=result.get('rev_conduction'), segment_currents=result.get('rev_lfp'),
         phases=phases,
-        legacy_cv=dict(
-            cv_for_s3_table_m_per_s=_num(ap.get('cv_for_s3_table_m_per_s')),
+        initial_cv=dict(
             conduction_velocity_m_per_s=_num(ap.get('conduction_velocity_m_per_s')),
-            dedicated_probe_initial_m_per_s=_num(ap.get('dedicated_probe_initial_m_per_s')),
             per_phase_cv_m_per_s={str(k): _num(v) for k, v in (ap.get('per_phase_cv_m_per_s') or {}).items()},
             method=ap.get('cv_method'),
         ),
@@ -9120,33 +8838,16 @@ def generate_psp_phase_comparisons(all_repeat_results, connection_type, save_dir
 
 
 def summarize_transmission_success_rate(all_repeat_results, connection_type, summary_dir):
-    """Summarize axonal transmission success rate across repeats."""
+    """Use the recorded source events in each phase, never a proximal velocity proxy."""
     try:
         rows = []
         for result in all_repeat_results:
-            ts = result.get('time_series', {}) if isinstance(result, dict) else {}
-            ap = ts.get('ap_propagation', {}) if isinstance(ts, dict) else {}
-            ap_detected = bool(ap.get('ap_detected', False)) if isinstance(ap, dict) else False
-            cv = ap.get('cv_for_s3_table_m_per_s', ap.get('conduction_velocity_m_per_s', ap.get('conduction_velocity', 0.0))) if isinstance(ap, dict) else 0.0
-            try:
-                cv_val = float(cv) if cv is not None else 0.0
-            except Exception:
-                cv_val = 0.0
-            cv_um = ap.get('conduction_velocity_um_per_ms') if isinstance(ap, dict) else None
-            try:
-                cv_um_val = float(cv_um) if cv_um is not None else (cv_val * 1000.0 if cv_val > 0 else 0.0)
-            except Exception:
-                cv_um_val = 0.0
-            success = bool(ap_detected and cv_val > 0.0)
-            rows.append({
-                'connection_type': connection_type,
-                'repeat': result.get('repeat_idx'),
-                'ap_detected': ap_detected,
-                'conduction_velocity_m_per_s': cv_val,
-                'conduction_velocity_um_per_ms': cv_um_val,
-                'cv_method': ap.get('cv_method', '') if isinstance(ap, dict) else '',
-                'transmission_success': success,
-            })
+            for phase, c in result['time_series']['rev_conduction']['phases'].items():
+                v = c['velocity_m_s']
+                rows.append(dict(connection_type=connection_type, phase=phase, repeat=result['repeat_idx'],
+                                 ap_detected=c['reaches_last_node'], conduction_velocity_m_per_s=v,
+                                 conduction_velocity_um_per_ms=None if v is None else v * 1000.,
+                                 cv_method='first_to_last_node', transmission_success=bool(c['source_events_ms'])))
 
         if not rows:
             return
@@ -9155,18 +8856,12 @@ def summarize_transmission_success_rate(all_repeat_results, connection_type, sum
         raw_csv = os.path.join(summary_dir, 'transmission_success_by_repeat.csv')
         df.to_csv(raw_csv, index=False, encoding='utf-8-sig')
 
-        overall = pd.DataFrame([{
-            'connection_type': connection_type,
-            'n_repeats': int(len(df)),
-            'n_success': int(df['transmission_success'].sum()),
-            'transmission_success_rate': float(df['transmission_success'].mean()),
-            'mean_cv_success_only_m_per_s': float(
-                df.loc[df['transmission_success'], 'conduction_velocity_m_per_s'].mean()
-            ) if np.any(df['transmission_success']) else np.nan,
-            'mean_cv_success_only_um_per_ms': float(
-                df.loc[df['transmission_success'], 'conduction_velocity_um_per_ms'].mean()
-            ) if np.any(df['transmission_success']) else np.nan,
-        }])
+        df["success_cv"] = pd.to_numeric(df["conduction_velocity_m_per_s"], errors="raise").where(df.transmission_success)
+        overall = df.groupby(["connection_type", "phase"], sort=False, as_index=False).agg(
+            n_repeats=("repeat", "nunique"), n_success=("transmission_success", "sum"),
+            transmission_success_rate=("transmission_success", "mean"),
+            mean_cv_success_only_m_per_s=("success_cv", "mean"))
+        overall["mean_cv_success_only_um_per_ms"] = overall.mean_cv_success_only_m_per_s * 1000
         overall_csv = os.path.join(summary_dir, 'transmission_success_summary.csv')
         overall.to_csv(overall_csv, index=False, encoding='utf-8-sig')
         logging.info(f"Transmission success summary saved: {raw_csv}, {overall_csv}")
@@ -9405,10 +9100,10 @@ def main(num_repeat=GLOBAL_NUM_REPEATS, simulation_state='csds'):
     myelin_manager = MyelinDynamics(state=simulation_state)
     
     all_connection_types = [
-        ('pyramidal', 'pyramidal'),    # c10261 -> c11471
-        ('pyramidal', 'interneuron'),  # c10261 -> BC2
-        ('interneuron', 'pyramidal'),  # BC2 -> c11471  
-        ('interneuron', 'interneuron') # BC2 -> BC3
+        ('pyramidal', 'pyramidal'),
+        ('pyramidal', 'interneuron'),
+        ('interneuron', 'pyramidal'),
+        ('interneuron', 'interneuron')
     ]
     
     connection_map = {

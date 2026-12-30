@@ -257,10 +257,8 @@ NIMG_REV_QD_IOTA_EXPONENT    1.0  All sections: exponent p of the wrap-to-electr
                                divided by (iota_eff N + 1).  p = 1 as published; p = 0 the classical N + 1 rule.  Only the wrap -> electrical mapping changes, not the index <-> wrap table of the phases.
 NIMG_REV_PAIR_AXON_SCALE     1.0  Section 3: factor on the calibre of the axon chain (internode length follows by the rule of the Methods); the
                                axon-calibre axis of the one-at-a-time sweep (Section 4 has S4_AXON_GEOM_SCALE_OVERRIDE for the same axis).  1.0 = as published.
-NIMG_REV_PAIR_RELEASE_THRESHOLD_MV  (unset)  Sections 3 and 4: "pyr,int" release thresholds of the presynaptic terminals in mV
-                               (as copied -34,-28); sensitivity of the transmission classification (Methods of the submitted version).
-NIMG_REV_NET_RELEASE_THRESHOLD_MV  (unset)  Sections 5 and 6: release threshold in mV of the network synapses at the last
-                               axonal node, also the threshold of the distal-axon output spikes of pyramidal cells (as copied -20).
+NIMG_REV_PAIR_RELEASE_THRESHOLD_MV  0,0  Terminal release in mV (pyramidal,interneuron). Only explicit sensitivity arms vary this.
+NIMG_REV_NET_RELEASE_THRESHOLD_MV   0    Last-node release and distal output. Somatic events always use -20 mV.
 NIMG_REV_PYR_CHANNELS        hh  Section_6 program: 'ca1' = the pyramidal cells get the CA1 channels of Migliore et al. 1999
                                (na3/nax/kdr/kap/kad, densities of the paper) instead of hh in soma, dendrites, initial segment and nodes
                                (revcore/ca1_channels.py); 'hh' = as copied.  With hh at 37 C every strong synaptic event gives 2-4 action
@@ -292,7 +290,9 @@ NIMG_REV_ECS_DATA_DIR     ''  Sections 3-6: directory holding Simulation_<r>_<la
 """
 from __future__ import annotations
 
+import math
 import os
+from . import protocol
 
 
 _TRUE_WORDS = ("1", "true", "yes", "on")
@@ -492,17 +492,8 @@ def pair_syn_site() -> str:
     raise ValueError(f"NIMG_REV_PAIR_SYN_SITE={v!r}: expected 'basal', 'rule' or 'first_dendrite'")
 
 
-# Factor on the peak conductance of the single synapse (connection weights of the Methods:
-# 0.02 / 0.002 / 0.2 / 0.2 uS for P-P / P-I / I-P / I-I) for the 'basal' site.  Set by
-# run/calibrate_pair_weights.py (server run s3cal_b2c438b, 2026-) so that the somatic PSP at
-# maximal myelination equals the amplitude of the original Fig. 3:
-#   P-P 0.6877 -> 4.678 mV (target 4.69)    P-I 6.0791 -> 4.009 mV (target 4.02)
-#   I-P 0.6560 -> 4.893 mV (target 4.89)
-#   I-I 1.0 (the weight of the Methods, 0.2 uS) -> 4.18 mV.  The target of 6.68 mV cannot be reached: the
-#   original value is the local potential of a dendritic fragment of TF35 that the old importer left
-#   unconnected to the soma; on the connected cell the somatic IPSP saturates near 6.4 mV (reversal
-#   potential -80 mV, driving force about 12 mV) even at 45 times the weight (9 uS).
-CALIBRATED_BASAL_WEIGHT_SCALE = {"P-P": 0.6877, "P-I": 6.0791, "I-P": 0.6560, "I-I": 1.0}
+# Full-myelin calibration, 15 C / 35.4 ohm cm. Pair arms must share these values.
+CALIBRATED_BASAL_WEIGHT_SCALE = {"P-P": 0.554688, "P-I": 7.3717, "I-P": 0.9017, "I-I": 10.3963}
 
 
 def _conn_key(pre_type: str, post_type: str) -> str:
@@ -514,14 +505,16 @@ def pair_syn_weight_scale(pre_type: str, post_type: str) -> float:
     """Factor on the base peak conductance of one connection type (see NIMG_REV_PAIR_SYN_WEIGHT_SCALE)."""
     key = _conn_key(pre_type, post_type)
     scale = float(CALIBRATED_BASAL_WEIGHT_SCALE.get(key, 1.0)) if pair_syn_site() == "basal" else 1.0
-    for item in os.environ.get("NIMG_REV_PAIR_SYN_WEIGHT_SCALE", "").split(","):
-        if ":" in item:
-            k, v = item.split(":", 1)
-            if k.strip().upper() == key:
-                try:
-                    scale = float(v)
-                except Exception:
-                    pass
+    seen = set()
+    raw = os.environ.get("NIMG_REV_PAIR_SYN_WEIGHT_SCALE", "").strip()
+    for item in raw.split(",") if raw else []:
+        k, v = item.split(":", 1)
+        k, value = k.strip().upper(), float(v)
+        if k in seen or k not in CALIBRATED_BASAL_WEIGHT_SCALE or not math.isfinite(value) or value <= 0:
+            raise ValueError(f"Invalid or repeated synaptic weight: {item}")
+        seen.add(k)
+        if k == key:
+            scale = value
     return scale
 
 
@@ -719,12 +712,11 @@ def pair_axon_scale() -> float:
 
 
 def pair_release_threshold():
-    """None (as copied: -34 mV pyramidal, -28 mV interneuron presynaptic terminals) or (pyramidal, interneuron) in mV
-    from NIMG_REV_PAIR_RELEASE_THRESHOLD_MV="pyr,int" (Sections 3 and 4; sensitivity of the transmission classification)."""
+    """Effective release thresholds in mV, ordered by presynaptic cell type, not recording site."""
     v = os.environ.get("NIMG_REV_PAIR_RELEASE_THRESHOLD_MV", "").strip()
     if v == "":
-        return None
-    parts = [x for x in v.replace(";", ",").split(",") if x.strip()]
+        return (protocol.AXON_MV, protocol.AXON_MV)
+    parts = v.split(",")
     if len(parts) != 2:
         raise ValueError(f"NIMG_REV_PAIR_RELEASE_THRESHOLD_MV={v!r}: expected 'pyramidal,interneuron' in mV")
     try:
@@ -737,17 +729,16 @@ def pair_release_threshold():
 
 
 def net_release_threshold():
-    """None (as copied: -20 mV) or the release threshold in mV of the network synapses at the last axonal node from
-    NIMG_REV_NET_RELEASE_THRESHOLD_MV (Sections 5 and 6); the distal-axon output spikes of pyramidal cells are counted at it too."""
+    """The same threshold gates both network release and distal event recording."""
     v = os.environ.get("NIMG_REV_NET_RELEASE_THRESHOLD_MV", "").strip()
     if v == "":
-        return None
+        return protocol.AXON_MV
     try:
         x = float(v)
     except ValueError:
         raise ValueError(f"NIMG_REV_NET_RELEASE_THRESHOLD_MV={v!r} is not a number") from None
-    if not -60.0 <= x <= 20.0:
-        raise ValueError(f"NIMG_REV_NET_RELEASE_THRESHOLD_MV={v!r}: threshold must lie between -60 and 20 mV")
+    if x != protocol.AXON_MV:
+        raise ValueError(f"Unexpected network terminal threshold for {protocol.PROTOCOL}: {v}")
     return x
 
 
@@ -769,6 +760,10 @@ def mech1_overrides() -> dict:
 def snapshot() -> dict:
     """All switches with their effective values (written to the run manifest)."""
     return {
+        "protocol": protocol.output_protocol(os.environ),
+        "soma_threshold_mV": protocol.SOMA_MV,
+        "axon_threshold_mV": protocol.AXON_MV,
+        "NIMG_REV_S6_CONTINUOUS_WRAPS": _flag("NIMG_REV_S6_CONTINUOUS_WRAPS", "0"),
         "NIMG_REV_MECH1_OVERRIDES": mech1_overrides(),
         "NIMG_REV_S6_CENSUS": s6_census(),
         "NIMG_REV_MYELIN_HOLD": myelin_hold(),
@@ -777,6 +772,7 @@ def snapshot() -> dict:
         "NIMG_REV_PAIR_GEOMETRY": pair_geometry(),
         "NIMG_REV_QD_IOTA_EXPONENT": qd_iota_exponent(),
         "NIMG_REV_PAIR_RELEASE_THRESHOLD_MV": pair_release_threshold(),
+        "NIMG_REV_PAIR_PYRAMIDAL_PRE": os.environ.get("NIMG_REV_PAIR_PYRAMIDAL_PRE", protocol.PAIR_PYRAMIDAL_PRE),
         "NIMG_REV_NET_RELEASE_THRESHOLD_MV": net_release_threshold(),
         "NIMG_REV_PAIR_AXON_SCALE": pair_axon_scale(),
         "NIMG_REV_PAIR_IPSP_EREV": pair_ipsp_erev(),

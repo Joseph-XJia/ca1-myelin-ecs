@@ -2,7 +2,7 @@
 
 python s6c_compute.py RUN_ROOT PHASE_EDGE_DIR OUT_DIR [--workers 8]
 
-RUN_ROOT is runs/s6u2cont_d20cap06_n500 (r1..r8). PHASE_EDGE_DIR holds window_metrics.csv written by
+RUN_ROOT is production/network/dynamic (r1..r8). PHASE_EDGE_DIR holds window_metrics.csv written by
 phase_edge_check.py for the same runs; its full-window rows supply PPC, PAC and the 13 nonlinear
 descriptors, computed with the static-network functions. Spikes follow phase_edge_check.load_run:
 [0, 200) ms discarded, 3 ms counting rule, both event sites checked against the second spike file.
@@ -141,13 +141,14 @@ def one_repeat(args):
     root, r, out = args
     root, out = Path(root), Path(out)
     cells, raw, info = pec.load_run(root, r)
+    # The continuous field is only for the display spectrogram; every phase
+    # statistic uses an independently filtered slice, including equalised SFC.
     field = slm._lowpass(raw, slm.LFP_ARTIFACT_LOWPASS_HZ, FS)
     t_upd, wr = load_wraps(root, r)
     rows, psd, pop, lfps, pooled = [], {}, {}, {}, {}
     f_psd = None
     for p, t0, t1 in phase_windows():
-        i0, i1 = int(round(t0 * PER_MS)), int(round(t1 * PER_MS))
-        lfp = field[i0:i1] - field[i0:i1].mean()
+        lfp = pec.filtered_window(raw, t0, t1)
         lfps[p] = lfp
         dur = (t1 - t0) / 1000.0
         sp = {ct: restrict(cells[ct], t0, t1) for ct in CLASSES}

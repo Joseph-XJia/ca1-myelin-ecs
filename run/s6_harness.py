@@ -11,15 +11,18 @@ from __future__ import annotations
 
 import os
 import sys
+import json
+from pathlib import Path
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PYR_FILES = ["c10261.CNG.swc", "c10861.CNG.swc", "c11471.CNG.swc", "c20465.CNG.swc"]
+sys.path.insert(0, REPO)
+from revcore import protocol
+
+PYR_FILES = list(protocol.PYRAMIDAL)
+_network = json.loads((Path(REPO)/"configs/network.json").read_text(encoding="utf-8"))
 
 STATIC_ENV = {
-    "NIMG_REV_CHAIN_FIT": "adjust", "NIMG_REV_CHAIN_LENGTH_UM": "full", "NIMG_REV_CONN_BASE_PROBS": "0.6,0.6,0.8,0.6",
-    "NIMG_REV_DT": "0.00625", "NIMG_REV_MECH1_IPSP_EREV_LAYER_BASED": "0", "NIMG_REV_MYELIN_HOLD": "initial",
-    "NIMG_REV_NET_CONN_PROB_SCALE": "0.4", "NIMG_REV_PYR_NODE_BOOST": "1", "NIMG_REV_PYR_NODE_GNABAR_BASE": "0.8",
-    "NIMG_REV_S6_CENSUS": "normal", "NIMG_REV_SECONDORDER": "2", "NIMG_REV_VIZ": "0", "RECURRENT_SCALE_INT2PYR": "1.0",
+    **_network["common"], **_network["arms"]["G1_high"]["env"],
     "SECTION6_TOTAL_TIME_OVERRIDE": "500", "SECTION6_NUM_NEURONS_OVERRIDE": "4", "S6_SKIP_METRICS": "1",
     "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1", "MPLBACKEND": "Agg",
 }
@@ -39,7 +42,8 @@ def load_s6(env=None):
     for p in (s6dir, REPO):
         if p not in sys.path:
             sys.path.insert(0, p)
-    from s6.l2_pipeline import monolith_body as mb  # noqa: WPS433
+    from s6.l2_pipeline import monolith_body as mb
+    mb._ECS_REPEAT_INDEX = 0
     return mb
 
 
@@ -52,6 +56,7 @@ def build_cell(mb, morph_file, cell_type="pyramidal", index=0, pos=(0.0, 0.0, -8
     if node_gnabar_base is not None:
         mb.AXON_NODE_PARAMETERS["pyramidal"]["gnabar"] = float(node_gnabar_base)
     myelin_manager = mb.MyelinDynamics(state)
+    protocol.verify_swc(morph_file, cell_type)
     swc_data = mb.read_swc_file(morph_file)
     soma, all_sections = mb.create_neuron_from_swc(swc_data, f"cell_{index}", pos=list(pos), cell_type=cell_type)
     params = dict(mb.CELL_PARAMETERS[state][cell_type])
@@ -71,14 +76,7 @@ def build_cell(mb, morph_file, cell_type="pyramidal", index=0, pos=(0.0, 0.0, -8
             seg.ek = params["ek"]
     mb.SECTION_ECS_LAYER_OVERRIDE[id(soma)] = mb.determine_ca1_layer(float(pos[2]))
     axon = mb.add_myelin(soma, cell_type, myelin_manager, is_tracked=False, morphology_sections=all_sections)
-    if axon is not None and hasattr(axon, "layers"):
-        layers = axon.layers
-    else:  # as create_neural_network: the wrap count of the myelin manager at t = 0 (held phase if NIMG_REV_MYELIN_HOLD is set)
-        initial_data = myelin_manager.calculate_myelin_parameters(0, cell_type=cell_type, is_tracked_neuron=False)
-        if isinstance(initial_data, dict):
-            layers = initial_data.get("num_layers", 16 if cell_type == "pyramidal" else 8)
-        else:
-            layers = initial_data[1]
+    layers = axon.num_layers
     v_rest = mb.calculate_dynamic_resting_potential(myelin_layers=layers, base_v_rest=params.get("el", -60.0), cell_type=cell_type,
                                                     cell=soma)
     mb.apply_resting_potential_to_cell(soma, v_rest, cell_type)
@@ -90,9 +88,11 @@ def build_cell(mb, morph_file, cell_type="pyramidal", index=0, pos=(0.0, 0.0, -8
                 myelin_layers=layers, ball_stick=id(soma) in getattr(mb, "_BALL_STICK_SOMA_IDS", set()))
 
 
-def detect_aps(t, v, thr=-20.0, rearm=-35.0):
+def detect_aps(t, v, thr=protocol.SOMA_MV, rearm=None):
     """Every action potential: upward crossings of thr, counted again only after v fell below rearm (no refractory period, no merging)."""
     import numpy as np
+    if rearm is None:
+        rearm = thr - protocol.HYSTERESIS_MV
     v = np.asarray(v, float)
     above = v > thr
     up = np.where(above[1:] & ~above[:-1])[0] + 1

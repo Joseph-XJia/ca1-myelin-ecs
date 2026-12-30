@@ -8,12 +8,16 @@ pyamg==5.2.1
 neuron==9.0.1
 LFPy==2.3.5
 lfpykit==0.5.1
+fpdf2==2.8.3
+ruff==0.14.10
+h5py
+setuptools==80.9.0
 openpyxl
 pillow
 psutil
 PyWavelets
 EMD-signal
-nolds
+nolds==0.6.2
 seaborn
 # Part 1 only, needs an NVIDIA graphics processor:
 # cupy-cuda12x==13.6.0

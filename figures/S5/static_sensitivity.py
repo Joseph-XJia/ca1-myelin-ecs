@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 import _tiff_export_patch  # noqa: F401
-from s5_inputs import BATCH, GROUPS, REPEATS, RunIndex, read_json
+from s5_inputs import BATCH, GROUPS, REPEATS, RunIndex, read_json, protocol
 from spike_train_qc import load_unmerged_trains, collapse_hard_refractory
 from s5_stats import _test, holm_adjust
 
@@ -27,12 +27,7 @@ POS = ["pos_exc4of6", "pos_exc5of6", "pos_inhx0p5", "pos_inhx2"]
 MAP = [f"map_{name}_L{level}" for level in ("42", "53") for name in ("off", "strong", "expl")]
 DESIGN = {
     BATCH: GROUPS,
-    "s5u2_dose_d20cap06_n500": DOSE,
-    "s5u2_r2map_d20cap06_n500": MAP,
-    "s5u2_sens_d20cap06_n500": SENS,
-    "s5_matched_novar_1217": MATCHED,
-    "s5u_ipsp_sens_d20cap06_n500": ["layer_L63", "ecs_L63", "ecs_high"],
-    "s5u2_r2pos_d20cap06_n500": POS,
+    protocol.CONTROL_BATCH: DOSE + SENS + MATCHED + POS + MAP,
 }
 TYPES = ("pyramidal", "interneuron")
 RA = "normal_high"
@@ -41,13 +36,13 @@ PANEL_W_IN = float(os.environ.get("S8_PANEL_WIDTH_IN", 4.1))
 
 
 def runs(base, index):
-    roots = [base / "runs", *sorted(base.glob("runs_a800_s5/*/runs"))]
+    # The two strong-mapping checks are optional if not reported. Never
+    # substitute a repeat of an earlier version when they are unavailable.
+    roots = [base]
     missing = []
     for batch, tags in DESIGN.items():
         for tag in tags:
             for r in REPEATS:
-                if (tag.startswith("ecs_") and r > 3) or (tag == "normal_L63" and r <= 3):
-                    continue
                 census = "csds" if tag.startswith("csds_") else "normal"
                 paths = [d / batch / f"{tag}_r{r}" / f"sim_run_{r}_{census}" for d in roots]
                 # A partial rsync can copy the completion marker before the
@@ -55,7 +50,7 @@ def runs(base, index):
                 paths = [p for p in paths if all(f.is_file() and f.stat().st_size for f in (
                     p / "run_done.json", p / "run_manifest.json",
                     p / "data" / f"sim_spike_trains_{census}.mat"))]
-                if not paths and tag in POS + MATCHED:
+                if not paths and tag.startswith("map_strong"):
                     missing.append(f"{tag}_r{r}")
                     continue
                 if len(paths) != 1:
@@ -69,11 +64,15 @@ def runs(base, index):
                 hold = (["level", *map(int, tag[-2:])] if "_L" in tag else
                         ["phase", "minimum" if tag.endswith("_low") else "initial"])
                 ref = read_json(index.data[f"{census}_high"][r].parent / "run_manifest.json")
+                proof = read_json(src.parent / "verified.json")
+                if (proof["kind"] != "production" or proof["protocol"] != protocol.PROTOCOL
+                        or proof["code"] != ref["environment"]["NIMG_REV_CODE_DIGEST"]
+                        or proof["code"] != env["NIMG_REV_CODE_DIGEST"]
+                        or proof["geometry"] != ref["environment"]["NIMG_REV_GEOMETRY_DIGEST"]
+                        or proof["geometry"] != env["NIMG_REV_GEOMETRY_DIGEST"]
+                        or protocol.NETWORK_TAGS[env["NIMG_REV_ARM"]] != tag):
+                    raise ValueError(f"Inconsistent control version: {src}")
                 if tag in MATCHED:
-                    # Older sensitivity controls skipped two RNG draws and
-                    # changed leak variation too. Never mix those with these.
-                    if not (m["git"]["commit"] or "").startswith("13ae65f+s5matched-"):
-                        raise ValueError(f"Not a matched-draw control: {src}")
                     for ct in TYPES:
                         for k in ("soma_gl_hh_S_cm2", "soma_el_hh_mV"):
                             current = m["network"]["model_probe"][ct][k]
@@ -88,9 +87,10 @@ def runs(base, index):
                     m["repeat"] == done["run_index"] == r, m["group"] == census,
                     m["total_time_ms"] == 5000, m["num_cells"] == 500,
                     m["integrator"]["h_dt_ms"] == 0.00625, m["integrator"]["h_celsius"] == 15,
-                    sw["NIMG_REV_ECS_DATA_DIR"] == "data/extracellular_fraction/gap_20nm",
+                    sw["NIMG_REV_ECS_DATA_DIR"] == "data/periodic_x_v2/gap_20nm",
+                    sw["soma_threshold_mV"] == -20 and sw["NIMG_REV_NET_RELEASE_THRESHOLD_MV"] == 0,
                     overrides["ECS_ABSOLUTE_MAX_DILUTION"] == .6,
-                    overrides.get("IPSP_EREV_LAYER_BASED", 1) == int(tag == "layer_L63"),
+                    overrides["IPSP_EREV_LAYER_BASED"] == 0,
                     sw["NIMG_REV_MYELIN_HOLD"] == hold, sw["NIMG_REV_S6_CENSUS"] == census,
                     (m["network_seed"], m["schaffer_seed"]) == index.seeds[r],
                     m["network"]["structure_sha1"] == ref["network"]["structure_sha1"],
@@ -98,6 +98,7 @@ def runs(base, index):
                     int(env.get("SECTION6_DISABLE_NABAR_KBAR_VARIATION", 0)) == int("novar" in tag),
                     scale["pyramidal->interneuron"] == p2i, scale["interneuron->pyramidal"] == i2p,
                     m["schaffer"]["syn_per_pyr"] == {"pos_exc4of6": 4, "pos_exc5of6": 5}.get(tag, 6),
+                    m["schaffer"]["syn_per_interneuron"] == 6,
                     overrides.get("PRESYNAPTIC_WEIGHT_SCALE_MIN_E", .28) ==
                     (1 if "map_off" in tag else .14 if "map_strong" in tag else .70 if "map_expl" in tag else .28),
                 ]):
@@ -122,9 +123,7 @@ def rates(base, index):
                 row[f"hz_{w}ms"] = 1000 * n / (dur * len(cells[ct]))
             rows.append(row)
     df = pd.DataFrame(rows)
-    # ecs_high r1–3 duplicate the high reference; count each seed once.
-    # ecs_L63 r1–3 and normal_L63 r4–8 use the same ECS rule, not layer_L63.
-    df["arm"] = df.tag.replace({"ecs_L63": "normal_L63"})
+    df["arm"] = df.tag
     return df
 
 
@@ -157,7 +156,7 @@ def main():
     parser.add_argument("--summary", type=Path, required=True)
     parser.add_argument("--waveform-ratios", type=Path, required=True)
     args = parser.parse_args()
-    idx = RunIndex(args.base / "runs" / BATCH, test=False)
+    idx = RunIndex(args.base / BATCH, test=False)
     df = rates(args.base, idx)
     n = df.groupby(["arm", "cell_type"]).repeat.nunique()
     complete = sorted(k for k in df.arm.unique() if all(n[k, ct] == 8 for ct in TYPES))
@@ -181,7 +180,6 @@ def main():
         args.out / "mean_rates_complete.csv")
     contrasts = []
     for targets, baseline in ((SENS + MATCHED, RA), (POS, RA), (DOSE, RA),
-                              (["layer_L63"], "normal_L63"),
                               ([k for k in MAP if k.endswith("42")], "normal_L42"),
                               ([k for k in MAP if k.endswith("53")], "normal_L53")):
         for j, ct in enumerate(TYPES):

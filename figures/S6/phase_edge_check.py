@@ -1,6 +1,6 @@
 """S6 robustness: drop the first 200 ms of every phase and recompute.
 
-python phase_edge_check.py <runs/s6u2_d20cap06_n500> <new-output-dir> [--repeats 1 2 ...]
+python phase_edge_check.py <production/network/dynamic> <new-output-dir> [--repeats 1 2 ...]
 
 Read only. At the first update of the degradation phase (5000 ms) most axons
 lose one wrap at the same time. Each phase window is analysed as a separate
@@ -30,8 +30,8 @@ import nonlinear_dynamics_extra as nde  # noqa: E402
 import spike_lfp_metrics as slm  # noqa: E402
 from spike_train_qc import collapse_hard_refractory  # noqa: E402
 
-BATCH = "s6u2_d20cap06_n500"
-BATCHES = {BATCH, "s6u2cont_d20cap06_n500"}
+BATCH = "dynamic"
+BATCHES = {BATCH}
 FS = 40000
 PER_MS = FS // 1000
 RECORD_MS, DISCARD_MS, EDGE_MS, UPDATE_MS = 25000.0, 200.0, 200.0, 100.0
@@ -62,8 +62,19 @@ def load_run(root, r):
     if not (run / "run_done.json").is_file():
         raise FileNotFoundError(f"Run not finished: {run}")
     manifest = json.loads((run / "run_manifest.json").read_text())
+    verified = json.loads((run.parent / "verified.json").read_text())
+    if (verified["kind"] != "production" or verified["protocol"] != manifest["switches"]["protocol"]
+            or verified["code"] != manifest["environment"]["NIMG_REV_CODE_DIGEST"]
+            or not manifest["switches"]["NIMG_REV_S6_CONTINUOUS_WRAPS"]
+            or manifest["switches"]["NIMG_REV_MYELIN_HOLD"] is not None
+            or manifest["num_cells"] != 500 or manifest["repeat"] != r):
+        raise ValueError(f"Not a verified CA1 trajectory: {run}")
     src = loadmat(data / "sim_spike_trains_csds.mat", squeeze_me=False)
     check = loadmat(data / "spikes_by_type_csds.mat", squeeze_me=True)
+    for source in (src, check, manifest["event_detection"]):
+        if (np.asarray(source["soma_threshold_mV"]).item() != -20
+                or np.asarray(source["axon_threshold_mV"]).item() != 0):
+            raise ValueError(f"Mixed soma and axon thresholds: {run}")
     if not math.isclose(float(np.asarray(src["total_time_ms"]).item()), RECORD_MS, abs_tol=1e-4):
         raise ValueError(f"Unexpected record length: {data}")
     cells = {}
@@ -103,9 +114,16 @@ def _finite(v):
     return float(v) if v is not None and np.isfinite(v) else None
 
 
-def window_metrics(field, slow, cells, t0, t1):
+def filtered_window(raw, t0, t1):
+    """Filter only the analysis interval, so neither phase nor trimming edges leak in."""
     i0, i1 = int(round(t0 * PER_MS)), int(round(t1 * PER_MS))
-    lfp = field[i0:i1] - field[i0:i1].mean()
+    field = slm._lowpass(raw[i0:i1], slm.LFP_ARTIFACT_LOWPASS_HZ, FS)
+    return field - field.mean()
+
+
+def window_metrics(raw, lp100, cells, t0, t1):
+    i0, i1 = int(round(t0 * PER_MS)), int(round(t1 * PER_MS))
+    lfp = filtered_window(raw, t0, t1)
     t = np.arange(lfp.size) / PER_MS
     dur_s = (t1 - t0) / 1000.0
     sp = {ct: [s[(s >= t0) & (s < t1)] - t0 for s in trains] for ct, trains in cells.items()}
@@ -130,7 +148,7 @@ def window_metrics(field, slow, cells, t0, t1):
         for band, (lo, hi) in (("theta", (4.0, 12.0)), ("gamma", (30.0, 80.0))):
             m = (d["f"] >= lo) & (d["f"] < hi)
             out[f"sfc_{band}_{ct}"] = float(d["sfc"][m].mean()) if d["sfc"].size else None
-    sig = slow[i0:i1:FS // 250]
+    sig = sosfiltfilt(lp100, raw[i0:i1])[::FS // 250]
     sig = sig - sig.mean()
     rqa = nde.rqa_metrics(sig)
     nonlinear = dict(sampen=nde.sample_entropy(sig), hfd=nde.higuchi_fd(sig),
@@ -270,14 +288,14 @@ def main():
     lp100 = butter(6, 100, fs=FS, output="sos")
     for r in repeats:
         cells, x, info = load_run(args.source, r)
+        # Transition diagnostics alone require a continuous signal.
         field = slm._lowpass(x, slm.LFP_ARTIFACT_LOWPASS_HZ, FS)
-        slow = sosfiltfilt(lp100, x)
         initial = None
         for p, v, t0, t1 in windows():
             if p == "initial" and initial is not None:
                 m = initial
             else:
-                m = window_metrics(field, slow, cells, t0, t1)
+                m = window_metrics(x, lp100, cells, t0, t1)
                 initial = m if p == "initial" else initial
             rows.append(dict(repeat=r, phase=p, variant=v, t0_ms=t0, t1_ms=t1, **m))
         trans += transitions(field, cells, r)

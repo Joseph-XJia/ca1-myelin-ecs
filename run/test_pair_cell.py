@@ -28,7 +28,7 @@ from revcore import flags, pair_cell, swc_import  # noqa: E402
 MORPH = os.path.join(ROOT, "Section_3", "neuron_morphologies")
 FILES = {
     "c10261": os.path.join(MORPH, "pyramidal_neuron", "c10261.CNG.swc"),
-    "c11471": os.path.join(MORPH, "pyramidal_neuron", "c11471.CNG.swc"),
+    "c20465": os.path.join(MORPH, "pyramidal_neuron", "c20465.CNG.swc"),
     "DL43j_LK": os.path.join(MORPH, "interneuron", "DL43j_LK.CNG.swc"),
     "TF35": os.path.join(MORPH, "interneuron", "TF35-Axo-axonic-cell.CNG.swc"),
 }
@@ -160,13 +160,13 @@ def main():
 
     mids = [0.5, 100.5, 200.5, 300.5]
     good = [ap(10.0 + 0.1 * i, 30.0) for i in range(4)]
-    r = pair_cell.chain_conduction(t, good, mids, t_from=5.0, t_to=15.0, release_threshold=-34.0)
+    r = pair_cell.chain_conduction(t, good, mids, t_from=5.0, t_to=15.0, release_threshold=0.0)
     check("propagating spike: reaches the last node", r["reaches_last_node"] and r["first_node_below_level"] is None)
     check("propagating spike: velocity 1.000 m/s", abs(r["velocity_m_s"] - 1.0) < 2e-3, f"{r['velocity_m_s']:.5f}")
     bad = [ap(10.0, 30.0), ap(10.1, -10.0), ap(10.2, -45.0), ap(10.3, -60.0)]
-    r = pair_cell.chain_conduction(t, bad, mids, t_from=5.0, t_to=15.0, release_threshold=-34.0)
-    check("failing spike: not at the last node, no velocity, failure located at node 2",
-          (not r["reaches_last_node"]) and r["velocity_m_s"] is None and r["first_node_below_level"] == 2
+    r = pair_cell.chain_conduction(t, bad, mids, t_from=5.0, t_to=15.0, release_threshold=0.0)
+    check("failing spike: not at the last node, no velocity, failure located at node 1",
+          (not r["reaches_last_node"]) and r["velocity_m_s"] is None and r["first_node_below_level"] == 1
           and r["last_node_reaches_release_threshold"] is False, str({k: r[k] for k in ("node_peaks_mV", "first_node_below_level")}))
 
     # ---- 5. variation stream -----------------------------------------------------

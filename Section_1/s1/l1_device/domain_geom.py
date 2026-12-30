@@ -2,25 +2,32 @@
 # Layer: L1_device
 # Role: PART1 domain modeling / cell placement geometry.
 from __future__ import annotations
-from s1.l2_pipeline.sim_runtime import *  # noqa: F401,F403
+from datetime import datetime
+from pathlib import Path
+import time
+from typing import Optional, Tuple
 
-from s1.l1_device.memory_ckpt import (
-    check_memory_threshold, close_all_figures, find_latest_checkpoint_for_simulation,
-    find_latest_results_npz, get_cpu_memory_info, get_gpu_memory_info,
-    load_checkpoint, print_memory_status, release_cpu_memory, release_gpu_memory,
-    save_checkpoint,
-)
+import numpy as np
+from scipy import ndimage
 from s1.l1_device.spatial_grid import (
     build_spatial_grid, fast_collision_check_vectorized, query_spatial_grid,
 )
-from s1.l1_device.viz_style import (
-    get_cell_color, get_edge_color, get_line_width, new_square_axes, save_both, style_axes,
-)
+
+
+def load_checkpoint(path):
+    with np.load(path, allow_pickle=False) as f:
+        return {k: v.item() if v.ndim == 0 else v for k, v in f.items()}
+
+
+def save_checkpoint(values, path, label):
+    with path.open("xb") as f:
+        np.savez_compressed(f, **values)
+
 
 def build_domain_modeling(sim_index: int, base_save_dir: Path, scale: float = 0.01, 
                           target_total_cells: int = None, min_total_cells: int = None, 
                           max_total_cells: int = None, checkpoint_dir: Path = None,
-                          resume_from_checkpoint: Optional[Tuple[Path, int]] = None):
+                          resume_from_checkpoint: Optional[Tuple[Path, int]] = None, *, current_layer: str):
     """
     PART 1: Domain Modeling
     Complete cell placement, geometry generation, soma/dendrite placement
@@ -50,15 +57,14 @@ def build_domain_modeling(sim_index: int, base_save_dir: Path, scale: float = 0.
     print(f'Lattice domain: {lx} × {ly}, Resolution: {scale*1000:.0f} nm/lattice')
     
     # Cell type ratios (CA1 layer)
-    # Use global CURRENT_LAYER configuration
-    current_layer = CURRENT_LAYER
+    # Historical unseeded generator only. The rerun starts from data/coarse_geometry.
     layer_distributions = {
         'stratum_oriens': {'pyramidal': 0.55, 'interneuron': 0.25, 'astrocyte': 0.16, 'oligodendrocyte': 0.04},
         'pyramidal_layer': {'pyramidal': 0.60, 'interneuron': 0.20, 'astrocyte': 0.16, 'oligodendrocyte': 0.04},
         'stratum_radiatum': {'pyramidal': 0.50, 'interneuron': 0.25, 'astrocyte': 0.20, 'oligodendrocyte': 0.05},
         'stratum_lacunosum': {'pyramidal': 0.45, 'interneuron': 0.25, 'astrocyte': 0.25, 'oligodendrocyte': 0.05},
     }
-    layer_dist = layer_distributions.get(current_layer, layer_distributions['stratum_radiatum'])
+    layer_dist = layer_distributions[current_layer]
     
     # Normalize ratios
     total_layer_ratio = sum(layer_dist.values())

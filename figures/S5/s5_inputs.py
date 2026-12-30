@@ -5,9 +5,13 @@ import json
 import math
 import os
 import re
+import sys
 from pathlib import Path
 
-BATCH = "s5u2_d20cap06_n500"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from revcore import protocol
+
+BATCH = protocol.STATIC_BATCH
 GROUPS = ("normal_low", "csds_low", "normal_high", "csds_high")
 REPEATS = tuple(range(1, 9))
 # The two prefixes are storage keys for glial composition, not diagnoses.
@@ -121,12 +125,15 @@ def _check_metadata(data, group, rid, test):
             doc["group"] not in (group, census) or
             (not test and doc["num_cells"] != 500)):
         raise ValueError(f"Inconsistent or incomplete run: {manifests[0]}")
-    if not test and "switches" in doc:
+    if not test:
         flags = doc["switches"]
         expected_phase = "initial" if group.endswith("_high") else "minimum"
-        if (flags["NIMG_REV_MYELIN_HOLD"] != ["phase", expected_phase]
+        if (flags["protocol"] != protocol.PROTOCOL or flags["soma_threshold_mV"] != -20
+                or flags["NIMG_REV_NET_RELEASE_THRESHOLD_MV"] != 0
+                or doc["environment"]["NIMG_REV_RUN_KIND"] != "production"
+                or flags["NIMG_REV_MYELIN_HOLD"] != ["phase", expected_phase]
                 or flags["NIMG_REV_S6_CENSUS"] != census
-                or flags["NIMG_REV_ECS_DATA_DIR"] != "data/extracellular_fraction/gap_20nm"
+                or flags["NIMG_REV_ECS_DATA_DIR"] != "data/periodic_x_v2/gap_20nm"
                 or flags["NIMG_REV_MECH1_OVERRIDES"]["ECS_ABSOLUTE_MAX_DILUTION"] != 0.6
                 or doc["total_time_ms"] != RECORD_MS or doc["integrator"]["h_celsius"] != 15
                 or doc["integrator"]["h_dt_ms"] != 0.00625):
@@ -174,6 +181,12 @@ class RunIndex:
                 if len(runs) != 1 or runs[0].name != f"sim_run_{rid}_{group.split('_')[0]}":
                     raise ValueError(f"Ambiguous or wrong run below {path}: {runs}")
                 if not self.test:
+                    verified = read_json(path / "verified.json")
+                    env = read_json(runs[0] / "run_manifest.json")["environment"]
+                    if (verified["kind"] != "production" or verified["protocol"] != protocol.PROTOCOL
+                            or verified["code"] != env["NIMG_REV_CODE_DIGEST"]
+                            or verified["geometry"] != env["NIMG_REV_GEOMETRY_DIGEST"]):
+                        raise ValueError(f"Missing verification or mixed input versions: {path}")
                     marker = read_json(runs[0] / "run_done.json")
                     if (marker.get("status") != "completed" or repeat_id(marker["run_index"]) != rid
                             or marker.get("simulation_state") != group.split("_")[0]):

@@ -210,7 +210,8 @@ def main():
         config.dt = float(args.dt)
     mb._ECS_REPEAT_INDEX = int(args.repeat)
     config.update_myelination(args.layers, pre_type=pre_type, post_type=post_type)
-    mp = mb.MyelinParameters(layers=args.layers, thickness=None, integrity=1.0, myelin_index_override=None)
+    mp = mb.MyelinParameters(layers=args.layers, thickness=None, integrity=1.0, cell_type=pre_type,
+                             myelin_index_override=None)
     t1 = time.time()
     res = mb.simulate_connection(pre_type, post_type, config, mp, int(args.repeat))
     t2 = time.time()
@@ -261,10 +262,9 @@ def main():
         doc["psp"] = {k: _f(psp.get(k)) for k in ("amplitude", "baseline", "peak", "rise_time", "decay_tau",
                                                  "half_width", "latency", "trigger_start")}
         vpost = np.asarray(res["v_post"], float)
-        base = (t >= first_stim - 10.0) & (t < first_stim)
-        doc["post_syn_site_baseline_mV"] = _f(np.mean(vpost[base]))
-        doc["post_syn_site_extreme_dev_first_stim_mV"] = _f(
-            vpost[win][np.argmax(np.abs(vpost[win] - np.mean(vpost[base])))] - np.mean(vpost[base]))
+        site = res["rev_post"]["synapse_site"]
+        doc["post_syn_site_baseline_mV"] = site["baseline_mV"]
+        doc["post_syn_site_extreme_dev_first_stim_mV"] = site["first_stim_extreme_deviation_mV"]
         doc["myelin_cm_actual"] = _f(res.get("myelin_cm_actual"))
         doc["myelin_g_pas_actual"] = _f(res.get("myelin_g_pas_actual"))
         vp = res.get("varied_params") or {}

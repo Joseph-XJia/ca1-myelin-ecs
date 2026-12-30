@@ -15,9 +15,12 @@ from homog32 import breakthrough_ms, homogenise, strip_full_lines
 
 def main() -> None:
     t0 = time.time()
-    z = np.load(sys.argv[1], allow_pickle=True)
+    z = np.load(sys.argv[1], allow_pickle=False)
+    if str(z["packing_version"]) != "periodic-x-v2" or int(z["gap_nm"]) not in (20, 38):
+        raise ValueError("Expected the seam-corrected dense masks")
     scale = float(z["scale_um"])
     out = {"source": str(z["mat"]), "repeat": int(z["repeat"]), "layer": str(z["layer"]), "scale_um": scale,
+           "packing_version": str(z["packing_version"]), "gap_nm": int(z["gap_nm"]),
            "wall_thickness": int(z["wall_thickness"]), "input": sys.argv[1]}
     for key, cond in (("ecs", "MYplus"), ("bare", "MYminus")):
         pore = strip_full_lines(z[key].astype(bool))

@@ -28,6 +28,9 @@ D_FREE_UM2_MS = 0.5          # glutamate, as in the manuscript (5e-10 m2/s)
 
 
 def homogenise(pore: np.ndarray, tol: float = 1e-8) -> dict:
+    pore = np.asarray(pore, dtype=bool)
+    if pore.ndim != 2 or not pore.any() or not 0 < tol < 1:
+        raise ValueError("A nonempty 2-D pore mask and a relative tolerance are required")
     n_total = pore.size
     alpha = float(pore.mean())
     idx = -np.ones(pore.shape, dtype=np.int64)
@@ -45,22 +48,32 @@ def homogenise(pore: np.ndarray, tol: float = 1e-8) -> dict:
     _, labels = connected_components(adj, directed=False)
     largest = float(np.bincount(labels).max() / n)
     lap = (sp.diags(np.asarray(adj.sum(axis=1)).ravel()) - adj).tocsr()
-    ml = pyamg.smoothed_aggregation_solver(lap + 1e-9 * sp.identity(n, format="csr"), max_coarse=500)
-    m = {}
+    # The production estimate is the flux on pore-pore edges, per total
+    # lattice area. The graph Laplacian has a constant null mode.
+    reg = 1e-9
+    system = lap + reg * sp.identity(n, format="csr")
+    ml = pyamg.smoothed_aggregation_solver(system, max_coarse=500)
+    m, residual = {}, {}
     for ax in (0, 1):
         i, j = edges[ax]
         c = (np.bincount(i, minlength=n) - np.bincount(j, minlength=n)).astype(float)
-        chi = ml.solve(c, tol=tol, accel="cg", maxiter=1000)
+        norm = np.linalg.norm(c)
+        chi = ml.solve(c, tol=tol, accel="cg", maxiter=1000) if norm else np.zeros_like(c)
+        residual[ax] = float(np.linalg.norm(system @ chi - c) / norm) if norm else 0.0
+        if not np.isfinite(residual[ax]) or residual[ax] > tol:
+            raise RuntimeError(f"Unconverged homogenisation axis {ax}: {residual[ax]:.4g} > {tol}")
         m[ax] = float((1.0 + chi[j] - chi[i]).sum() / n_total)
     m0, m1 = m[0], m[1]
     mean_m = 0.5 * (m0 + m1)
     return {
         "alpha": alpha, "largest_cluster_fraction": largest, "M_axis0": m0, "M_axis1": m1,
+        "coordinate_order": "xy", "regularisation": reg, "relative_tolerance": tol,
+        "relative_residual": [residual[0], residual[1]],
         "lambda_axis0": float(np.sqrt(alpha / m0)) if m0 > 0 else float("inf"),
         "lambda_axis1": float(np.sqrt(alpha / m1)) if m1 > 0 else float("inf"),
         "lambda": float(np.sqrt(alpha / mean_m)) if mean_m > 0 else float("inf"),
         "Dstar_over_Dfree": mean_m / alpha,
-        "D_axis1_over_D_axis0": m1 / m0 if m0 > 0 else float("inf"),
+        "D_axis0_over_D_axis1": m0 / m1 if m1 > 0 else float("inf"),
         "lambda_3D_prismatic": float(np.sqrt(3 * alpha / (m0 + m1 + alpha))),
         "Dstar3D_over_Dfree": (m0 + m1 + alpha) / (3 * alpha),
     }

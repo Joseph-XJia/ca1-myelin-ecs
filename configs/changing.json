@@ -5,13 +5,14 @@
   "NIMG_REV_CHAIN_FIT": "adjust",
   "NIMG_REV_CHAIN_LENGTH_UM": "full",
   "NIMG_REV_DT": "0.00625",
-  "NIMG_REV_ECS_DATA_DIR": "data/extracellular_fraction/gap_20nm",
+  "NIMG_REV_ECS_DATA_DIR": "data/periodic_x_v2/gap_20nm",
   "NIMG_REV_HH_CELSIUS": "15",
   "NIMG_REV_MECH1_ECS_ABSOLUTE_MAX_DILUTION": "0.6",
   "NIMG_REV_PAIR_GEOMETRY": "initial",
   "NIMG_REV_PAIR_RA": "35.4",
-  "NIMG_REV_PAIR_RELEASE_THRESHOLD_MV": "-20,-20",
-  "NIMG_REV_PAIR_SYN_WEIGHT_SCALE": "P-P:0.723,P-I:7.3717,I-P:0.9017,I-I:10.3963",
+  "NIMG_REV_PAIR_RELEASE_THRESHOLD_MV": "0,0",
+  "NIMG_REV_PAIR_PYRAMIDAL_PRE": "c20465.CNG.swc",
+  "NIMG_REV_PAIR_SYN_WEIGHT_SCALE": "P-P:0.554688,P-I:7.3717,I-P:0.9017,I-I:10.3963",
   "NIMG_REV_PYR_NODE_BOOST": "1",
   "NIMG_REV_PYR_NODE_GNABAR_BASE": "0.12",
   "NIMG_REV_S4_SKIP_MYELIN_IN_PSP_WINDOW": "1",
@@ -48,9 +49,9 @@
   "gap_38nm": {
    "conn": "ALL",
    "env": {
-    "NIMG_REV_ECS_DATA_DIR": "data/extracellular_fraction/gap_38nm"
+    "NIMG_REV_ECS_DATA_DIR": "data/periodic_x_v2/gap_38nm"
    },
-   "note": "NIMG_REV_ECS_DATA_DIR=data/extracellular_fraction/gap_38nm"
+   "note": "NIMG_REV_ECS_DATA_DIR=data/periodic_x_v2/gap_38nm"
   },
   "syn_weight_L1": {
    "conn": "P-P,I-P",

@@ -27,7 +27,7 @@ DEFAULT_EXCEL_CANDIDATES = (
     SECTION_1 / "Section1_New_Results_latest.xlsx",
 )
 
-Y_LABEL = "Mean Energy Flux (a.u.)"
+Y_LABEL = "Mean KE-Gradient Index (a.u.)"
 FIG_SIZE_IN = (1.2, 2.5)
 OUTPUT_PNG = "Energy_Flux_Comparison_All_Layers_SinglePanel_thin.png"
 OUTPUT_SVG = "Energy_Flux_Comparison_All_Layers_SinglePanel_thin.svg"

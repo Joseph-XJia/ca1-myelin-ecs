@@ -19,16 +19,11 @@ import _fixed_height_patch  # noqa: F401
 import figure4_build as F  # noqa: E402
 import figure4_panel_b_lfp_heatmap as HB  # noqa: E402
 
-# Arial for math; upright by default, coordinates set with \mathit (bold italic)
-plt.rcParams.update({"mathtext.fontset": "custom", "mathtext.rm": "Arial:bold", "mathtext.it": "Arial:bold:italic",
-                     "mathtext.bf": "Arial:bold", "mathtext.default": "rm"})
-
 # layout (inches).  The spaces holding text are fixed because the fonts stay at 7 pt; the axes and the white gaps scale, so that the
 # block keeps the aspect ratio of the first version (heat maps 3.00 in wide, 7.14 x 2.801 in) at the heat-map width of the original
-# single panel (2.52 in, figure4_panel_b_lfp_heatmap.py; also its width in the submitted figure).  same proportions, smaller.
+# single panel (2.52 in, figure4_panel_b_lfp_heatmap.py; also its width in the submitted figure).  Same proportions, smaller.
 TOP_M, BOT_M, STRIP_H = 0.22, 0.37, 0.16       # title above X; time axis under the strip; strip holding the 7 pt phase names
-# CB_TEXT 0.425 -> 0.50: with 7 pt colour-bar ticks the colour-bar title crossed the cut into the waveform half
-HM_X0, CB_TEXT, WV_TEXT = 0.55, 0.50, 0.44     # Y labels left of the heat maps; colour-bar ticks and title; 'Voltage (mV)' and its ticks
+HM_X0, CB_TEXT, WV_TEXT = 0.55, 0.425, 0.44    # Y labels left of the heat maps; colour-bar ticks and title; 'Voltage (mV)' and its ticks
 WV_COLGAP, WV_ROWGAP = 0.34, 0.33              # tick labels of the right column; x ticks of the upper row and titles of the lower row
 RIGHT_M = 0.20                                 # last tick label ('100') and the x label of the right column
 CUT_M = 0.06                                   # white margin right of the colour-bar title, where the block is cut into its halves
@@ -55,8 +50,7 @@ def axes_in(fig, x, y, w, h):
 
 def draw_heatmaps(fig):
     y_top = H - TOP_M
-    # coordinates italic, the unit prefix upright (was "X ($\mu$m)": upright X, italic mu)
-    rows = [("x", "$\\mathit{x}$ (\u03bcm)"), ("y", "$\\mathit{y}$ (\u03bcm)"), ("z", "$\\mathit{z}$ (\u03bcm)")]
+    rows = [("x", "X ($\\mu$m)"), ("y", "Y ($\\mu$m)"), ("z", "Z ($\\mu$m)")]
     axes = []
     for i, (direction, ylabel) in enumerate(rows):
         y0 = y_top - (i + 1) * HM_H - i * HM_GAP
@@ -73,8 +67,8 @@ def draw_heatmaps(fig):
         for spine in ax.spines.values():
             spine.set_linewidth(1.0)
         cb = fig.colorbar(im, cax=cax)
-        cb.set_label("LFP (\u03bcV)", fontsize=7, fontweight="bold")
-        cb.ax.tick_params(labelsize=7, width=1.0)
+        cb.set_label(r"LFP ($\mu$V)", fontsize=7, fontweight="bold")
+        cb.ax.tick_params(labelsize=6.5, width=1.0)
         for t in cb.ax.get_yticklabels():
             t.set_fontweight("bold")
         axes.append(ax)

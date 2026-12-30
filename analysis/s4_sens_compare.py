@@ -2,6 +2,7 @@
 connection and phase, the batch means of the single PSP amplitude (failed release = 0), the paired maximum and the last-node peak, so that
 the final batch and its numerical / geometric variants can be read side by side.
 """
+import os
 import re
 import subprocess
 import sys
@@ -18,7 +19,7 @@ ROW = re.compile(r"^\s+(initial|degradation|minimum|recovery|final)\s+\[([\d.]+)
 
 def summarise(root):
     out = subprocess.run([PY, "run/summarize_s4.py", root], cwd=CODE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                         text=True).stdout
+                         text=True, check=True).stdout
     acc = defaultdict(lambda: defaultdict(list))
     conn = None
     for line in out.splitlines():
@@ -37,6 +38,8 @@ def summarise(root):
             acc[(conn, ph)]["paired"].append(float(num[5].group(0)))
             acc[(conn, ph)]["node"].append(float(num[6].group(0)))
             acc[(conn, ph)]["release"].append(int(rel.group(1)) / max(1, int(rel.group(2))))
+    if not acc:
+        raise ValueError(f"No comparable S4 measurements under {root}")
     return acc
 
 

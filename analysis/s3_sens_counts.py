@@ -4,32 +4,26 @@ metrics.pkl fields as s3_sens_table.py (Supplementary Table 2).
 """
 import glob
 import os
-import pickle
 import re
 import sys
+from s3_sens_table import read_trial
 
 RUNS = os.environ.get("RESULTS", "results")
-PEAK_KEYS = None
 
 
 def collect(root):
-    global PEAK_KEYS
     tab = {}
     for f in glob.glob(os.path.join(RUNS, root, "*", "myelin_wraps_gradient", "layer_*", "repeat_*", "metrics.pkl")):
         m = re.search(r"layer_(\d+)_([a-z])_([a-z]).*repeat_(\d+)", f)
         if not m:
             continue
-        try:
-            d = pickle.load(open(f, "rb"))
-        except Exception:
-            continue
-        if PEAK_KEYS is None:
-            PEAK_KEYS = [k for k in d if "peak" in k.lower() and ("terminal" in k.lower() or "term" in k.lower())]
-            print("terminal-peak fields:", PEAK_KEYS)
-        ok = str(d.get("synaptic_transmission_success")).lower() in ("true", "1", "1.0")
-        psp = d.get("single_psp_amplitude")
-        peak = d.get(PEAK_KEYS[0]) if PEAK_KEYS else None
-        tab.setdefault((f"{m.group(2).upper()}-{m.group(3).upper()}", int(m.group(1))), {})[int(m.group(4))] = (ok, psp, peak)
+        group = tab.setdefault((f"{m.group(2).upper()}-{m.group(3).upper()}", int(m.group(1))), {})
+        key = int(m.group(4))
+        if key in group:
+            raise ValueError(f"Duplicate repeat {key}: {f}")
+        group[key] = read_trial(f)
+    if not tab or any(set(v) != set(range(1, 9)) for v in tab.values()):
+        raise ValueError(f"Expected 8 verified repeats in every condition of {root}")
     return tab
 
 

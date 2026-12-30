@@ -3,34 +3,35 @@
 columns of the submitted homogenization_results.csv, so that the submitted plotting scripts can be used unchanged.
 
 Sources:
-  D:/Revision_NIMG_work/homog_dense_results/dense<gap>_<r>_<layer>.json       homog_dense.py (closure problem, AMG, walls removed)
-  D:/Revision_NIMG_work/geom_dense/results/geom_dense<gap>_<r>_<layer>.json   s2_metrics32.py (geometry_metrics, walls removed)
-Column definitions as in build_rev_csv.py (x = array axis 1; "bare" = MY-, "myelin" = MY+).
+  S2_RESULTS/dense<gap>_<r>_<layer>.json       homog_dense.py (closure problem, AMG, walls removed)
+  S2_RESULTS/geom_dense<gap>_<r>_<layer>.json  s2_metrics32.py (geometry_metrics, walls removed)
+Column definitions as in build_rev_csv.py (x = array axis 0; "bare" = MY-, "myelin" = MY+).
 
     python figures/S2/build_dense_csv.py 20      (or 38)
 """
 import csv
 import json
+import os
 import sys
 from pathlib import Path
 
-from build_rev_csv import D_FREE, LAYERS, SUBMITTED, cond_values
+from build_rev_csv import D_FREE, LAYERS, cond_values
 
-REV = Path(__file__).resolve().parents[3]
-HOMOG = Path(r"D:\Revision_NIMG_work\homog_dense_results")
-GEOM = Path(r"D:\Revision_NIMG_work\geom_dense\results")
+REV = Path(__file__).resolve().parents[2]
+HOMOG = GEOM = Path(os.environ.get("S2_RESULTS", REV / "results/homogenisation"))
 
 
 def main() -> None:
     gap = int(sys.argv[1])
     out = REV / "figures_data" / "s2_homog_dense" / f"homogenization_results_dense{gap}_full.csv"
-    header = next(csv.reader(open(SUBMITTED, encoding="utf-8-sig")))
     rows = []
     for r in range(1, 9):
         for layer in LAYERS:
             h = json.load(open(HOMOG / f"dense{gap}_{r}_{layer}.json", encoding="utf-8"))
             g = json.load(open(GEOM / f"geom_dense{gap}_{r}_{layer}.json", encoding="utf-8"))
-            assert h["repeat"] == r and h["layer"] == layer, (h["repeat"], h["layer"])
+            for rec in (g, h):
+                if (rec["repeat"], rec["layer"], rec["gap_nm"], rec["packing_version"]) != (r, layer, gap, "periodic-x-v2"):
+                    raise ValueError(f"Wrong geometry for {r} {layer} {gap} nm")
             mp = cond_values(h["MYplus"]["walls_removed"], g["MYplus_walls_removed"])
             mm = cond_values(h["MYminus"]["walls_removed"], g["MYminus_walls_removed"])
             for c, gg in ((mp, g["MYplus_walls_removed"]), (mm, g["MYminus_walls_removed"])):
@@ -53,8 +54,8 @@ def main() -> None:
             for t in ("T10", "T50", "T90"):
                 row[f"{t}_bare_ms"], row[f"{t}_myelin_ms"] = mm[f"{t}_ms"], mp[f"{t}_ms"]
             row["T50_ratio_MYplus_over_MYminus"] = mp["T50_ms"] / mm["T50_ms"]
-            assert set(row) == set(header), sorted(set(header) ^ set(row))
             rows.append(row)
+    header = list(rows[0])
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=header)

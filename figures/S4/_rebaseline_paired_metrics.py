@@ -2,10 +2,7 @@
 """
 Paired-stimulus metrics of Section 4 recomputed with the single-stimulus baseline of the same phase.
 
-The simulation (analyze_paired_psp_complete) takes the paired baseline as the mean v_post over [phase start, phase start + 9 ms].  In the
-initial phase this is the first 9 ms of the run, while the membrane still settles from v_init, so the initial and final paired amplitudes
-differ by exactly the difference between the two baseline windows; in the other phases the window still carries the tail of the previous
-phase's paired IPSP.  Here the paired metrics are recomputed from continuous_dynamics.pkl (the same float64 t, v_post the simulation
+The paired metrics are independently recomputed from continuous_dynamics.pkl (the same float64 t, v_post the simulation
 analysed) with the baseline the simulation used for the single stimulus of the same phase (psp_metrics['baseline'] of that stimulus), so
 single and paired amplitudes share one reference.  Windows as in the simulation: maximum amplitude over [stim1 + 1, stim2 + 50] ms;
 total AUC and total energy by trapezoidal integration over [stim1, stim1 + PAIRED_PSP_ENERGY_WINDOW_MS].
@@ -34,7 +31,7 @@ def paired_metrics(t, v, stim1, stim2, baseline, is_epsp):
     m = (t >= stim1 + 1) & (t <= stim2 + 50)
     vr = v[m] - baseline
     k = int(np.argmax(vr)) if is_epsp else int(np.argmin(vr))
-    amp = abs(float(vr[k]))
+    amp = max(0.0, float(vr[k]) if is_epsp else -float(vr[k]))
     i0 = np.where(t >= stim1)[0][0]
     i1 = np.where(t <= stim1 + PAIRED_PSP_ENERGY_WINDOW_MS)[0][-1]
     tw, vw = t[i0:i1 + 1], v[i0:i1 + 1] - baseline

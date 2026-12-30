@@ -28,10 +28,11 @@ mpl.rcParams["font.weight"] = "bold"
 mpl.rcParams["axes.labelweight"] = "bold"
 mpl.rcParams["svg.fonttype"] = "none"
 
-REV = Path(__file__).resolve().parents[3]
-S3_CSV = Path(os.environ.get("S3_SRC", REV / "figures_data" / "s3_prod_hh15")) / "merged" / "myelin_wraps_gradient" / \
+REV = Path(__file__).resolve().parents[2]
+PRODUCTION = REV / "results/ca1-only-soma-20-terminal0-v1/production"
+S3_CSV = Path(os.environ.get("S3_SRC", PRODUCTION / "static/baseline")) / "merged" / "myelin_wraps_gradient" / \
     "neuron_specific_myelin_complete_summary.MERGED_final.csv"
-S4_ROOT = Path(os.environ.get("S4_SRC", r"D:\Revision_NIMG_work\figures_data_hh15\s4_prod_hh15isi8")) / "merged"
+S4_ROOT = Path(os.environ.get("S4_SRC", PRODUCTION / "changing/baseline")) / "merged"
 OUT = Path(os.environ.get("FIG_OUT_DIR", REV / "figures_rev" / "SuppFig7"))
 LW_SPINE = 1.0
 FIGSIZE = tuple(float(v) for v in os.environ.get("S4XV_FIGSIZE", "3.9,2.05").split(","))

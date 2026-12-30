@@ -3,7 +3,7 @@
 python s6c_stats.py DATA_DIR
 
 Reads DATA_DIR/{phase_metrics.csv, timecourse_500ms.csv, timecourse_100ms.csv, repeat<k>.npz} from
-s6c_compute.py and writes DATA_DIR/stats/. Methods 2.4.5 and 2.4.7: the network is the unit; four
+s6c_compute.py and writes DATA_DIR/stats/. Appendices D.5 and D.7: the network is the unit; four
 planned contrasts against the initial phase (paired t, Holm over the four, direction counts, d_z);
 balanced REML random intercept for the repeat as a sensitivity analysis; Benjamini-Hochberg over the
 planned family of 13 nonlinear descriptors per contrast (recurrence rate fixed by construction and not

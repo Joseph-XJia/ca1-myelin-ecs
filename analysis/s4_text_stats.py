@@ -8,7 +8,7 @@ import sys
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else ".")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "figures", "S4"))
 import figure4_build as fb  # noqa: E402
 
 MAIN = ["amplitude", "energy", "paired_max_amplitude", "total_energy", "paired_total_energy", "terminal_ap_peak_mv", "auc"]

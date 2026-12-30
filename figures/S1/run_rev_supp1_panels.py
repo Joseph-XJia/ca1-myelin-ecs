@@ -84,14 +84,14 @@ def patch(path: Path) -> None:
     for pattern, repl in PATCHES[path.name]:
         if repl in new:
             continue
-        new, n = re.subn(pattern, lambda m: repl, new, count=1, flags=re.M)
+        new, n = re.subn(pattern, lambda m, value=repl: value, new, count=1, flags=re.M)
         assert n == 1, f"{path.name}: pattern not found: {pattern}"
     if new != src:
         path.write_text(new, encoding="utf-8")
 
 
 def energy_spectrum(ux, uy, ecs):
-    """lbm_core.py: |FFT(ux)|^2 + |FFT(uy)|^2 of the ECS field (zero elsewhere), averaged over unit rings i-0.5 < |k| <= i+0.5."""
+    """Energy integrated over unit rings i-0.5 < |k| <= i+0.5."""
     lx, ly = ux.shape
     e2 = np.abs(np.fft.fft2(np.where(ecs, ux, 0.0))) ** 2 + np.abs(np.fft.fft2(np.where(ecs, uy, 0.0))) ** 2
     kx = np.fft.fftfreq(lx) * lx
@@ -102,8 +102,7 @@ def energy_spectrum(ux, uy, ecs):
     ring[kmag <= 0.5] = 0
     inside = ring <= k_max
     sums = np.bincount(ring[inside], weights=e2[inside], minlength=k_max + 1)
-    counts = np.bincount(ring[inside], minlength=k_max + 1)
-    return np.arange(k_max + 1), np.where(counts > 0, sums / np.maximum(counts, 1), 0.0)
+    return np.arange(k_max + 1), sums
 
 
 def fit_spectrum(k_bins, E):
@@ -122,7 +121,7 @@ def spectrum() -> tuple:
     if SPEC_NATIVE.exists():
         s = np.load(SPEC_NATIVE)
         keep = s["k"] <= K_MAX
-        return s["k"][keep], s["E"][keep], f"{int(s['lattice'])}^2 field, k <= {K_MAX}"
+        return s["k"][keep], s["ring_sum"][keep], f"{int(s['lattice'])}^2 field, k <= {K_MAX}"
     z = np.load(SO)
     k_bins, E = energy_spectrum(z["ux_myelin"].astype(np.float64), z["uy_myelin"].astype(np.float64), z["ecs_map"].astype(bool))
     return k_bins, E, "field of rep_fields"
@@ -170,6 +169,7 @@ def spectrum_panel() -> None:
     ax.set_xlabel("Wavenumber $k$", fontsize=7, fontweight="bold", fontfamily="Arial")
     ax.set_ylabel("Energy spectrum\n$E(k)$ (a.u.)", fontsize=7, fontweight="bold", fontfamily="Arial")
     ax.set_title("SO: ECS energy spectrum\n(MY+)", fontsize=7, fontweight="bold", fontfamily="Arial")
+    ax.set_ylim(bottom=E.min() / 8)
     leg = ax.legend(fontsize=5.5, frameon=False, loc="lower left", handlelength=1.4)
     for t in leg.get_texts():
         t.set_fontfamily("Arial")

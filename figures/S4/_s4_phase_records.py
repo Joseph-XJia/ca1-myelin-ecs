@@ -70,8 +70,8 @@ def load_phase_records(root, *, held_only=False):
     expected = {root / folder / f"repeat_{r}": (folder, r) for folder in FOLDERS for r in REPEATS}
     if manifests.keys() != expected.keys() or set(root.glob("*_to_*/repeat_*")) != expected.keys():
         raise ValueError(f"{root}: expected four S4 connections, each with repeat_1 through repeat_8 and manifests")
-    if len(flags) != 1:
-        raise ValueError(f"{root}: mixed skip and non-skip runs")
+    if flags != {True}:
+        raise ValueError(f"{root}: every baseline run requires the hold")
     rows = []
     for directory, (folder, r) in expected.items():
         m = manifests[directory]
@@ -81,8 +81,11 @@ def load_phase_records(root, *, held_only=False):
         held = _held_states(directory, m) if True in flags else None
         for ph in PHASES:
             p = m["phases"][ph]
-            nominal, wraps = float(p["myelin_index"]), float(p["layers"])
-            x, layers, last, following = held[ph] if held else (nominal, wraps, np.nan, np.nan)
+            nominal, wraps = float(p["nominal_index"]), float(p["nominal_layers"])
+            x, layers, last, following = held[ph]
+            if (not np.isclose(p["myelin_index"], x) or p["layers"] != layers or p["paired_layers"] != layers
+                    or p["applied_update_ms"] != last or p["netcon_release_threshold_mV"] != 0):
+                raise ValueError(f"Trace and held state differ at {directory}/{ph}")
             amp, success = float(p["psp_amplitude_mV"]), p["synaptic_transmission_success"]
             if not isinstance(success, bool) or not np.isfinite([x, layers, nominal, wraps, amp]).all():
                 raise ValueError(f"{directory}/{ph}: invalid index, layer count, amplitude or success")

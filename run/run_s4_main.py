@@ -19,6 +19,7 @@ import os
 import subprocess
 import sys
 import time
+from preflight import require_request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -33,6 +34,7 @@ ap.add_argument("--env", action="append", default=[])
 args = ap.parse_args()
 
 root = os.path.join(os.path.abspath(args.out_root), args.tag)
+require_request(root, args.env)
 os.makedirs(root, exist_ok=True)
 env = os.environ.copy()
 env.update({"S4_RESUME_RESULTS_DIR": root, "S4_DEBUG_CONNECTION_OVERRIDE": args.conn,

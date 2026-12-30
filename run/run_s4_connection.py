@@ -85,6 +85,7 @@ def _upward(t, v, level):
 
 
 def summarize(res, np):
+    from revcore.protocol import SOMA_MV
     t = np.asarray(res["t"], float)
     v_pre = np.asarray(res["v_pre"], float)
     v_post = np.asarray(res["v_post"], float)
@@ -92,8 +93,9 @@ def summarize(res, np):
                dt_min_max=[_f(np.min(np.diff(t))), _f(np.max(np.diff(t)))] if t.size > 1 else None)
     stim_info = list(res.get("stim_info") or [])
     doc["stimuli"] = [dict(time=_f(s.get("time")), type=s.get("type"), phase=s.get("phase")) for s in stim_info]
-    doc["pre_soma_spike_times_ms"] = _upward(t, v_pre, 0.0)
-    doc["post_trace_upward_0mV_ms"] = _upward(t, v_post, 0.0)
+    doc["soma_threshold_mV"] = SOMA_MV
+    doc["pre_soma_spike_times_ms"] = _upward(t, v_pre, SOMA_MV)
+    doc["post_trace_upward_ms"] = _upward(t, v_post, SOMA_MV)
     doc["pre_soma_peak_mV"] = _f(np.max(v_pre))
     doc["post_trace_peak_mV"] = _f(np.max(v_post))
     doc["post_trace_min_mV"] = _f(np.min(v_post))
@@ -111,7 +113,7 @@ def summarize(res, np):
         t0 = single[0]
         t1 = first[0] if first else t0 + 150.0
         win = (t >= t0) & (t < t1)
-        base = (t >= t0 - 5.0) & (t < t0 - 1.0)
+        base = (t >= t0 - 5.0) & (t <= t0 - 1.0)
         d = dict(single_stim_ms=t0, window_end_ms=t1)
         if np.any(win) and np.any(base):
             b = float(np.mean(v_post[base]))

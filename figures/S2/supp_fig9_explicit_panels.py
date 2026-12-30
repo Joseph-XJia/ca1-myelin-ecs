@@ -21,10 +21,10 @@ import numpy as np
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
-REV = Path(__file__).resolve().parents[3]
-SRC = REV / "explicit_glutamate" / "release_model_results"
-OUT = Path(os.environ.get("FIG_OUT_DIR", REV / "figures_rev" / "_suppfig9_1222"))
-spec = importlib.util.spec_from_file_location("eg", REV / "explicit_glutamate" / "explicit_glutamate_cleft_dense.py")
+REV = Path(__file__).resolve().parents[2]
+SRC = REV / "Section_2" / "release_model_results"
+OUT = Path(os.environ.get("FIG_OUT_DIR", REV / "figures_out" / "Supplementary_Figure_4"))
+spec = importlib.util.spec_from_file_location("eg", REV / "Section_2" / "explicit_glutamate_cleft.py")
 eg = importlib.util.module_from_spec(spec)
 sys.modules["eg"] = eg                       # dataclasses look the module up while the class is built
 spec.loader.exec_module(eg)

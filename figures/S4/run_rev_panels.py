@@ -31,14 +31,13 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 
 HERE = Path(__file__).resolve().parent
-REV = HERE.parents[2]
-# S4_SRC: the 15 C production is figures_data/s4_prod_hh15 (16 repeats)
-SRC = Path(os.environ.get("S4_SRC", REV / "figures_data" / "s4_prod_geom"))
+REV = HERE.parents[1]
+SRC = Path(os.environ.get("S4_SRC", REV / "results/ca1-only-soma-20-terminal0-v1/production/changing/baseline"))
 MERGED = SRC / "merged"
 HEAT = SRC / "heatmap_thin_plotdata"
 RAW = REV / "figures_rev" / "_s4_raw"
-# the paired metrics on the single-stimulus baseline are used by figure4_build.py only with S4_PAIRED_BASELINE=single
-SCRIPTS = ["_reanalyze_myelin_jump_artifact.py", "_compute_s3_style_extended_metrics.py", "_rebaseline_paired_metrics.py", "figure4_build.py",
+# Use the measured held windows; a prior jump-correction CSV cannot replace the new somatic latency.
+SCRIPTS = ["_compute_s3_style_extended_metrics.py", "_rebaseline_paired_metrics.py", "figure4_build.py",
            "figure4_panel_b_lfp_heatmap.py", "generate_figure4_supplementary_panels.py", "radar_linear_variants.py", "fig4bc_combined.py"]
 LAYOUT = {
     # (b) and (c) in the layout: X/Y/Z heat maps stacked + phase strip, waveforms as a 2 x 2; the whole
@@ -75,10 +74,21 @@ TARGET_HEIGHTS = {"Figure4_percent_of_initial_*": 2.04, "Figure4e_ap_conduction_
 
 def merge_tree() -> None:
     n = 0
-    for rep in sorted(glob.glob(str(SRC / "prod_r[0-9]*" / "*" / "repeat_*"))):
+    repeats = sorted(glob.glob(str(SRC / "prod_r[0-9]*" / "*_to_*" / "repeat_*")))
+    if len(repeats) != 32:
+        raise ValueError("Expected four connections × eight verified repeats")
+    for rep in repeats:
         rep = Path(rep)
         k = int(re.search(r"prod_r(\d+)", str(rep)).group(1))
         assert rep.name == f"repeat_{k + 1}", rep
+        proof = json.loads((rep.parents[1] / "verified.json").read_text())
+        record = json.loads((rep / "rev_manifest.json").read_text())
+        if (proof["kind"] != "production" or proof["records"] != 4
+                or record["environment"]["NIMG_REV_ARM"] != "baseline"
+                or record["environment"]["NIMG_REV_CODE_DIGEST"] != proof["code"]
+                or record["environment"]["NIMG_REV_GEOMETRY_DIGEST"] != proof["geometry"]
+                or record["synapse"]["netcon_threshold_mV"] != 0 or record["repeat"] != k + 1):
+            raise ValueError(f"Unverified S4 condition: {rep}")
         dst = MERGED / rep.parent.name / rep.name
         dst.mkdir(parents=True, exist_ok=True)
         for f in rep.iterdir():
@@ -150,11 +160,9 @@ def patch(path: Path) -> None:
 def main() -> int:
     merge_tree()
     convert_heatmap()
-    if RAW.exists():
-        shutil.rmtree(RAW)
-    RAW.mkdir(parents=True)
+    RAW.mkdir(parents=True, exist_ok=False)
     env = dict(os.environ, S4_BASE_DIR=str(MERGED), S4_HEATMAP_DIR=str(HEAT), FIG_OUT_DIR=str(RAW), PYTHONIOENCODING="utf-8", MPLBACKEND="Agg",
-               FIG_TARGET_HEIGHTS=json.dumps(TARGET_HEIGHTS))
+               S4_NO_JUMP_CORRECTION="1", S4_PAIRED_BASELINE="single", FIG_TARGET_HEIGHTS=json.dumps(TARGET_HEIGHTS))
     bad = 0
     for s in SCRIPTS:
         patch(HERE / s)

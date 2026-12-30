@@ -13,6 +13,7 @@ import sys
 import time
 
 import numpy as np
+from skimage.morphology import medial_axis
 
 section2 = sys.argv[1]
 mask_path = os.path.abspath(sys.argv[2])
@@ -21,12 +22,14 @@ sys.path.insert(0, section2)
 os.chdir(section2)
 import s2.l1_device.geometry_metrics as gmmod  # noqa: E402
 
-gmmod._NDIMAGE = True                  # the monolith's global (a star import does not carry names with a leading underscore)
 geometry_metrics = gmmod.geometry_metrics
 
-z = np.load(mask_path, allow_pickle=True)
+z = np.load(mask_path, allow_pickle=False)
+if str(z["packing_version"]) != "periodic-x-v2":
+    raise ValueError("Not a seam-corrected mask")
 dx_m = float(z["scale_um"]) * 1e-6
-out = {"mask": os.path.basename(mask_path), "dx_m": dx_m}
+out = {"mask": os.path.basename(mask_path), "dx_m": dx_m, "repeat": int(z["repeat"]),
+       "layer": str(z["layer"]), "packing_version": str(z["packing_version"]), "gap_nm": int(z["gap_nm"])}
 t0 = time.time()
 
 
@@ -42,6 +45,13 @@ for cond, key in (("MYplus", "ecs"), ("MYminus", "bare")):
     for case, m in (("as_saved", pore), ("walls_removed", trimmed)):
         g, w = geometry_metrics(m, dx_m, return_width=True)
         out[f"{cond}_{case}"] = clean(g)
+        if case == "walls_removed":
+            skeleton, distance = medial_axis(m, return_distance=True, rng=0)
+            widths = distance[skeleton] * (2 * dx_m * 1e9)
+            p10, p90 = np.percentile(widths, [10, 90])
+            out[f"{cond}_medial"] = dict(alpha=float(m.mean()), p10_nm=float(p10), p90_nm=float(p90),
+                                          cv=float(widths.std()/widths.mean()), constrictivity=float((p10/p90)**2))
+            del skeleton, distance, widths
         wv = np.asarray(w, dtype=float)
         wv = wv[np.isfinite(wv) & (wv > 0)]
         if wv.size:

@@ -62,6 +62,7 @@ except ImportError as e:
 _REPO_ROOT_FOR_REV = os.path.dirname(_ROOT_S3)
 if _REPO_ROOT_FOR_REV not in sys.path:
     sys.path.insert(0, _REPO_ROOT_FOR_REV)
+from revcore import protocol as _protocol
 from revcore import flags as _rev_flags          # noqa: E402
 from revcore import pair_cell as _rev_pair       # noqa: E402
 from revcore import manifest as _rev_manifest    # noqa: E402
@@ -116,11 +117,7 @@ SYN_WEIGHT_PYR_PYR = 0.02
 # ======================== NetCon source (conductance–synapse coupling) =========
 NETCON_ALLOW_SOMA_FALLBACK = False
 NETCON_DISABLE_THRESHOLD_MV = 200.0
-NETCON_RELEASE_THRESHOLD_MV_PYR = -34.0
-NETCON_RELEASE_THRESHOLD_MV_INT = -28.0
-_rev_rt = _rev_flags.pair_release_threshold()     # Revision (NIMG_REV_PAIR_RELEASE_THRESHOLD_MV="pyr,int"; unset = as copied)
-if _rev_rt is not None:
-    NETCON_RELEASE_THRESHOLD_MV_PYR, NETCON_RELEASE_THRESHOLD_MV_INT = _rev_rt
+NETCON_RELEASE_THRESHOLD_MV_PYR, NETCON_RELEASE_THRESHOLD_MV_INT = _rev_flags.pair_release_threshold()
 NETCON_RELEASE_THRESHOLD_MV = NETCON_RELEASE_THRESHOLD_MV_PYR
 
 
@@ -245,7 +242,7 @@ SECTION_ONLY_REPEAT_INDICES = None
 # ==============================================================================
 
 # ======================== Parameter audit / PSP detection =======================
-PSP_DETECT_AMPLITUDE_MV = 0.05
+PSP_DETECT_AMPLITUDE_MV = 0.1
 SAVE_PER_REPEAT_PARAMETER_AUDIT_JSON = True
 # ==============================================================================
 
@@ -1377,8 +1374,8 @@ class SimConfig:
             
             self.model_pairs = [
                 {
-                    'pre': pyr_files[0] if len(pyr_files) > 0 else 'c10261.CNG.swc',
-                    'post': pyr_files[1] if len(pyr_files) > 1 else pyr_files[0],
+                    'pre': _protocol.pair_files(self.morphology_data, "pyramidal", "pyramidal")[0],
+                    'post': _protocol.pair_files(self.morphology_data, "pyramidal", "pyramidal")[1],
                     'name': 'pyr_pyr',
                     'description': 'pyramidal-pyramidal connection'
                 },
@@ -1389,14 +1386,14 @@ class SimConfig:
                     'description': 'interneuron-interneuron connection'
                 },
                 {
-                    'pre': pyr_files[0] if len(pyr_files) > 0 else 'c10261.CNG.swc',
+                    'pre': _protocol.pair_files(self.morphology_data, "pyramidal", "interneuron")[0],
                     'post': int_files[0] if len(int_files) > 0 else 'TF35-Axo-axonic-cell.CNG.swc',
                     'name': 'pyr_int',
                     'description': 'pyramidal-interneuron connection'
                 },
                 {
                     'pre': int_files[1] if len(int_files) > 1 else int_files[0] if len(int_files) > 0 else 'DL43j_LK.CNG.swc',
-                    'post': pyr_files[0] if len(pyr_files) > 0 else 'c11471.CNG.swc',
+                    'post': pyr_files[0] if len(pyr_files) > 0 else _protocol.PYRAMIDAL[0],
                     'name': 'int_pyr',
                     'description': 'interneuron-pyramidal connection'
                 }
@@ -1526,46 +1523,7 @@ def _resolve_morphology_file(filename, subfolder):
 
 
 def load_morphology_files():
-    """Load multiple morphology files and create morphology library - adapted from Section_6"""
-    morphology_data = {
-        'pyramidal': [],    # Pyramidal cell morphology library
-        'interneuron': [],  # Interneuron morphology library
-    }
-
-    try:
-        pyramidal_files = ['c10261.CNG.swc', 'c11471.CNG.swc', 'c20465.CNG.swc']
-        for file in pyramidal_files:
-            try:
-                resolved = _resolve_morphology_file(file, 'pyramidal_neuron')
-                if resolved:
-                    morphology_data['pyramidal'].append(resolved)
-                    print(f"Successfully loaded pyramidal morphology: {resolved}")
-            except Exception as e:
-                print(f"Error loading pyramidal morphology {file}: {e}")
-                
-        # Interneuron morphology (choose 1 of 2) - same as Section_6
-        interneuron_files = ['TF35-Axo-axonic-cell.CNG.swc', 'DL43j_LK.CNG.swc']
-        for file in interneuron_files:
-            try:
-                resolved = _resolve_morphology_file(file, 'interneuron')
-                if resolved:
-                    morphology_data['interneuron'].append(resolved)
-                    print(f"Successfully loaded interneuron morphology: {resolved}")
-            except Exception as e:
-                print(f"Error loading interneuron morphology {file}: {e}")
-                
-        # Verify that at least one morphology file is loaded for each cell type
-        for cell_type, morphologies in morphology_data.items():
-            if not morphologies:
-                print(f"Warning: No morphology files loaded for {cell_type}!")
-            else:
-                print(f"Loaded {len(morphologies)} morphology files for {cell_type}")
-                
-    except Exception as e:
-        print(f"Error loading morphology files: {e}")
-        return {}
-        
-    return morphology_data
+    return _protocol.morphology_paths(3)
 
 def find_morphology_file(filename):
     for sub in ('pyramidal_neuron', 'interneuron'):
@@ -1788,9 +1746,9 @@ def apply_myelin_to_cell(cell, myelin_params, config, params_override=None, pre_
             # Use axon_diam_var to vary axon diameter
             if 'axon_diam_var' in params_override:
                 axon_diameter *= params_override.get('axon_diam_var', 1.0)
-            # Use layers to vary myelin layers
-            if 'layers' in params_override:
-                myelin_layers = params_override['layers']
+            # A repeat varies geometry and membrane parameters, not the experimental wrap count.
+            if params_override.get('layers', myelin_layers) != myelin_layers:
+                raise ValueError("Parameter variation cannot override the cell's assigned wrap count")
             # print(f"[SELF_SUFFICIENT] After variation: diameter={axon_diameter:.3f}, internode_length={internode_length:.1f}, layers={myelin_layers}")
 
         # Hard safety check (must apply AFTER variation too)
@@ -2186,8 +2144,6 @@ def apply_myelin_to_cell(cell, myelin_params, config, params_override=None, pre_
                     layers = myelin_layers
 
                     # Apply parameter variation (if any)
-                    if params_override and 'layers' in params_override:
-                        layers = params_override['layers']
 
                     # Q-D calculation (connection_type computed at start of function)
                     # Use logging.debug to avoid flooding I/O in hot loop (was logging.info, caused severe slowdown with many segments)
@@ -2746,9 +2702,9 @@ def run_dedicated_conduction_probe(pre_cell, axon_sections, recording_points, co
         probe_stim.amp = 0.0
         del probe_stim
 
-        soma_aps = detect_ap_events(t_np, soma_np, threshold=-40, neuron_type="probe_soma")
-        node1_aps = detect_ap_events(t_np, node1_np, threshold=-40, neuron_type="probe_node1")
-        node2_aps = detect_ap_events(t_np, node2_np, threshold=-40, neuron_type="probe_node2")
+        soma_aps = detect_ap_events(t_np, soma_np, threshold=_protocol.SOMA_MV, neuron_type="probe_soma")
+        node1_aps = detect_ap_events(t_np, node1_np, threshold=_protocol.AXON_MV, neuron_type="probe_node1")
+        node2_aps = detect_ap_events(t_np, node2_np, threshold=_protocol.AXON_MV, neuron_type="probe_node2")
         if not soma_aps or not node1_aps or not node2_aps:
             return None
 
@@ -2827,47 +2783,9 @@ def simulate_connection(pre_type, post_type, config, myelin_params, repeat_index
         pre_morph_file = None
         post_morph_file = None
 
-        # Use fixed morphology file combinations, ensure complete determinism - use full path
-        fixed_combinations = {}
-        if hasattr(config, 'morphology_data') and config.morphology_data:
-            pyr_files = config.morphology_data.get('pyramidal', [])
-            int_files = config.morphology_data.get('interneuron', [])
-            
-            if pyr_files and int_files:
-                fixed_combinations = {
-                    ('pyramidal', 'pyramidal'): (pyr_files[0], pyr_files[1] if len(pyr_files) > 1 else pyr_files[0]),
-                    ('pyramidal', 'interneuron'): (pyr_files[0], int_files[0]),
-                    ('interneuron', 'pyramidal'): (int_files[1] if len(int_files) > 1 else int_files[0], pyr_files[0]),
-                    ('interneuron', 'interneuron'): (int_files[1] if len(int_files) > 1 else int_files[0], int_files[0])
-                }
-        
-        # Fallback to original filenames if morphology_data is not available
-        if not fixed_combinations:
-            fixed_combinations = {
-                ('pyramidal', 'pyramidal'): ('c10261.CNG.swc', 'c11471.CNG.swc'),
-                ('pyramidal', 'interneuron'): ('c10261.CNG.swc', 'TF35-Axo-axonic-cell.CNG.swc'),
-                ('interneuron', 'pyramidal'): ('DL43j_LK.CNG.swc', 'c11471.CNG.swc'),
-                ('interneuron', 'interneuron'): ('DL43j_LK.CNG.swc', 'TF35-Axo-axonic-cell.CNG.swc')
-            }
-        
-        connection_key = (pre_type, post_type)
-        if connection_key in fixed_combinations:
-            pre_morph_file, post_morph_file = fixed_combinations[connection_key]
-            logging.info(f"Use fixed morphology combination: {pre_type}->{post_type} = {pre_morph_file} -> {post_morph_file}")
-        else:
-            # If connection type not in fixed combinations, use default files
-            logging.warning(f"No fixed combination found for connection type {connection_key}, use default files")
-            pre_morph_file = None
-            post_morph_file = None
-
-        # If no morphology file specified, use default file
-        if pre_morph_file is None:
-            pre_morph_file = config.get_default_morphology(pre_type)
-
-        if post_morph_file is None:
-            post_morph_file = config.get_default_morphology(post_type)
-
-        # logging.info(f"Morphology file: {pre_type}={pre_morph_file}, {post_type}={post_morph_file}")
+        pre_morph_file, post_morph_file = _protocol.pair_files(config.morphology_data, pre_type, post_type)
+        if USE_BALL_STICK_MODEL:
+            raise ValueError("The CA1 rerun requires the verified SWCs")
 
         # Create neuron - support fast ball-and-stick mode for debug
         print(f"    [simulate_connection] 创建 pre 细胞 ({pre_morph_file})...")
@@ -2890,10 +2808,15 @@ def simulate_connection(pre_type, post_type, config, myelin_params, repeat_index
         # and each layer uses its own Section_1 volume-factor path for the same repeat index.
 
         # Apply myelin parameters (with variation)
+        # Set both structural states before applying each cell's own morphology,
+        # seeded variation, axonal parameters and resting-potential mapping.
+        if not isinstance(myelin_params, MyelinParameters):
+            raise ValueError("Static pair requires an explicit presynaptic myelin state")
+        post_layers = _protocol.static_post_layers(pre_type, post_type, myelin_params.layers, os.environ)
+        post_myelin = MyelinParameters(layers=post_layers, cell_type=post_type, morph_file=post_morph_file)
         if isinstance(myelin_params, MyelinParameters) and varied_params_dict:
             # If there are varied parameters, apply varied parameters
             pre_myelin = copy.deepcopy(myelin_params)
-            post_myelin = copy.deepcopy(myelin_params)
             if _rev_flags.fixed_import() and _rev_flags.pair_myelin_from_morph():
                 # Revision: the object handed in was built without a morphology file, i.e. with
                 # d = 1.0 um and the pyramidal coefficient (80 d) for both cells whatever their
@@ -2907,8 +2830,6 @@ def simulate_connection(pre_type, post_type, config, myelin_params, repeat_index
                 )
                 pre_myelin = MyelinParameters(
                     cell_type=pre_type, morph_file=getattr(pre_cell, '_rev_morph_path', pre_morph_file), **_rev_myelin_kw)
-                post_myelin = MyelinParameters(
-                    cell_type=post_type, morph_file=getattr(post_cell, '_rev_morph_path', post_morph_file), **_rev_myelin_kw)
 
             # Apply different variation to each neuron to increase statistical difference
             print(f"    [simulate_connection] 对 pre 细胞应用髓鞘 (apply_myelin_to_cell)，轴突段多时可能较慢...")
@@ -2917,7 +2838,8 @@ def simulate_connection(pre_type, post_type, config, myelin_params, repeat_index
 
             # Create new variation for post-neuron
             # Use offset=1 to ensure different variation from pre-neuron
-            post_varied_params = add_parameter_variation(original_params, repeat_index=repeat_index, variation_seed_offset=1)
+            post_varied_params = add_parameter_variation(post_myelin.get_all_parameters(),
+                                                        repeat_index=repeat_index, variation_seed_offset=1)
             print(f"    [simulate_connection] 对 post 细胞应用髓鞘 (apply_myelin_to_cell)...")
             post_final_cm, post_final_gi = apply_myelin_to_cell(post_cell, post_myelin, config, params_override=post_varied_params, pre_type=pre_type, post_type=post_type)
             print(f"    [simulate_connection] post 髓鞘应用完成")
@@ -2983,15 +2905,6 @@ def simulate_connection(pre_type, post_type, config, myelin_params, repeat_index
                     morph_file=pre_morph_file,
                     myelin_index_override=getattr(myelin_params, 'myelin_index_override', None)
                 )
-                # Create myelin parameters with morphology file information for post-neuron
-                post_myelin = MyelinParameters(
-                    layers=myelin_params.layers,
-                    thickness=myelin_params.thickness,
-                    integrity=myelin_params.integrity if myelin_params.integrity is not None else 1.0,
-                    cell_type=post_type,
-                    morph_file=post_morph_file,
-                    myelin_index_override=getattr(myelin_params, 'myelin_index_override', None)
-                )
                 pre_final_cm, pre_final_gi = apply_myelin_to_cell(pre_cell, pre_myelin, config, pre_type=pre_type, post_type=post_type)
                 post_final_cm, post_final_gi = apply_myelin_to_cell(post_cell, post_myelin, config, pre_type=pre_type, post_type=post_type)
                 
@@ -3019,36 +2932,10 @@ def simulate_connection(pre_type, post_type, config, myelin_params, repeat_index
                     post_cell, post_v_rest, post_type,
                     myelin_layers=post_myelin.layers, repeat_index=repeat_index, base_v_rest=config.v_init
                 )
-            else:
-                # If not MyelinParameters object, directly apply
-                pre_final_cm, pre_final_gi = apply_myelin_to_cell(pre_cell, myelin_params, config, pre_type=pre_type, post_type=post_type)
-                post_final_cm, post_final_gi = apply_myelin_to_cell(post_cell, myelin_params, config, pre_type=pre_type, post_type=post_type)
-                
-                # Apply dynamic resting potential if myelin_params has layers attribute
-                if hasattr(myelin_params, 'layers'):
-                    pre_v_rest = calculate_dynamic_resting_potential(
-                        myelin_layers=myelin_params.layers,
-                        base_v_rest=config.v_init,
-                        cell_type=pre_type,
-                        cell=pre_cell,
-                        repeat_index=repeat_index
-                    )
-                    apply_resting_potential_to_cell(
-                        pre_cell, pre_v_rest, pre_type,
-                        myelin_layers=myelin_params.layers, repeat_index=repeat_index, base_v_rest=config.v_init
-                    )
-                    
-                    post_v_rest = calculate_dynamic_resting_potential(
-                        myelin_layers=myelin_params.layers,
-                        base_v_rest=config.v_init,
-                        cell_type=post_type,
-                        cell=post_cell,
-                        repeat_index=repeat_index
-                    )
-                    apply_resting_potential_to_cell(
-                        post_cell, post_v_rest, post_type,
-                        myelin_layers=myelin_params.layers, repeat_index=repeat_index, base_v_rest=config.v_init
-                    )
+        if (pre_cell.rev["myelin_layers"] != myelin_params.layers or
+                post_cell.rev["myelin_layers"] != post_layers):
+            raise RuntimeError(f"Constructed pair: {pre_cell.rev['myelin_layers']}/{post_cell.rev['myelin_layers']} "
+                               f"requested {myelin_params.layers}/{post_layers}")
 
         print(f"    [simulate_connection] 建立连接：选择轴突记录点、创建突触、运行仿真...", flush=True)
         # Determine connection type
@@ -3159,119 +3046,19 @@ def simulate_connection(pre_type, post_type, config, myelin_params, repeat_index
         #   2. If none found, walk backwards from the axon terminal (section
         #      n-1, n-2, …) until we find a section with HH mechanism.
         #   3. Only fall back to soma if the entire axon has no HH section.
-        pre_sec = pre_cell.soma
+        pre_sec = _rev_pair.terminal_source(pre_cell)
         netcon_source_x = 0.5
-        threshold = -55.0
-        netcon_source_mode = "soma_default"
-        if dedicated_probe_result is None:
-            logging.warning(
-                "Dedicated conduction probe failed; NetCon still uses distal axon HH if available "
-                "(probe result does not gate NetCon placement)."
-            )
-        if axon_sections and recording_points_cache:
-            try:
-                # --- Phase 1: verified recording-point candidates ---
-                node_candidates = []
-                for point_info in recording_points_cache:
-                    idx, point_type, rel_pos, abs_pos = _parse_recording_point(point_info)
-                    if idx >= len(axon_sections):
-                        continue
-                    if 'node' in str(point_type).lower():
-                        candidate_sec = axon_sections[idx]
-                        candidate_rel = min(max(float(rel_pos), 0.0), 1.0)
-                        candidate_sec.push()
-                        has_hh = _hh_has_at(candidate_sec, candidate_rel)
-                        h.pop_section()
-                        if not has_hh:
-                            logging.warning(
-                                f"NetCon candidate sec_idx={idx} rel={candidate_rel:.3f} "
-                                f"labelled as '{point_type}' but has NO HH mechanism — skipping"
-                            )
-                            continue
-                        score = float(abs_pos) if abs_pos is not None else float(idx)
-                        node_candidates.append((score, idx, rel_pos))
-
-                if node_candidates:
-                    node_candidates.sort(key=lambda x: x[0])
-                    _, src_idx, src_rel = node_candidates[-1]
-                    src_rel = min(max(float(src_rel), 0.0), 1.0)
-                    pre_sec = axon_sections[src_idx]
-                    netcon_source_x = src_rel
-                    threshold = _netcon_release_threshold_for(pre_type)
-                    netcon_source_mode = "distal_axon_node"
-                    logging.info(
-                        f"NetCon source switched to distal axon node: sec_idx={src_idx}, rel={src_rel:.3f}, threshold={threshold}"
-                    )
-                else:
-                    # --- Phase 2: walk backwards from terminal to find nearest HH section ---
-                    found_hh = False
-                    for back_idx in range(len(axon_sections) - 1, -1, -1):
-                        sec = axon_sections[back_idx]
-                        sec.push()
-                        has_hh = _hh_has(sec)
-                        h.pop_section()
-                        if has_hh:
-                            pre_sec = sec
-                            netcon_source_x = 0.5
-                            threshold = _netcon_release_threshold_for(pre_type)
-                            found_hh = True
-                            netcon_source_mode = "distal_axon_hh_scan"
-                            logging.info(
-                                f"NetCon source: backward scan found HH at axon sec_idx={back_idx}, "
-                                f"rel=0.500, threshold={threshold}"
-                            )
-                            break
-                    if not found_hh:
-                        if NETCON_ALLOW_SOMA_FALLBACK:
-                            netcon_source_mode = "soma_fallback"
-                            logging.warning(
-                                "No HH section in entire axon — using soma as NetCon source (threshold=-55)"
-                            )
-                        else:
-                            netcon_source_mode = "disabled_no_distal_hh"
-                            threshold = float(NETCON_DISABLE_THRESHOLD_MV)
-                            logging.warning(
-                                "No HH section in entire axon — NetCon disabled (NETCON_ALLOW_SOMA_FALLBACK=False)"
-                            )
-            except Exception as e:
-                if NETCON_ALLOW_SOMA_FALLBACK:
-                    logging.warning(f"Failed to switch NetCon source to axon node, fallback to soma: {e}")
-                else:
-                    threshold = float(NETCON_DISABLE_THRESHOLD_MV)
-                    netcon_source_mode = "disabled_selection_error"
-                    logging.warning(
-                        f"Failed to switch NetCon source to axon node; NetCon disabled: {e}"
-                    )
-        elif axon_sections:
-            try:
-                found_hh = False
-                for back_idx in range(len(axon_sections) - 1, -1, -1):
-                    sec = axon_sections[back_idx]
-                    sec.push()
-                    has_hh = _hh_has(sec)
-                    h.pop_section()
-                    if has_hh:
-                        pre_sec = sec
-                        netcon_source_x = 0.5
-                        threshold = _netcon_release_threshold_for(pre_type)
-                        found_hh = True
-                        netcon_source_mode = "distal_axon_hh_scan"
-                        break
-                if not found_hh and not NETCON_ALLOW_SOMA_FALLBACK:
-                    threshold = float(NETCON_DISABLE_THRESHOLD_MV)
-                    netcon_source_mode = "disabled_no_distal_hh"
-            except Exception:
-                if not NETCON_ALLOW_SOMA_FALLBACK:
-                    threshold = float(NETCON_DISABLE_THRESHOLD_MV)
-                    netcon_source_mode = "disabled_selection_error"
-        elif not NETCON_ALLOW_SOMA_FALLBACK:
-            threshold = float(NETCON_DISABLE_THRESHOLD_MV)
-            netcon_source_mode = "disabled_no_axon"
+        netcon_source_mode = "distal_axon_node"
+        threshold = _netcon_release_threshold_for(pre_type)
 
         delay = 0.5
         synapse_nc_delay_hint = float(delay)
         pre_sec.push()
         nc = h.NetCon(pre_sec(netcon_source_x)._ref_v, syn, threshold, delay, weight)
+        release_times = h.Vector()
+        nc.record(release_times)
+        if float(nc.threshold) != threshold:
+            raise RuntimeError("The live NetCon is using another threshold")
         # NEURON parallel event scheduling note:
         # When using CVode + ParallelContext, events can appear "out of order"
         # unless pc.set_maxstep is called *after* NetCon.delay is assigned.
@@ -3737,31 +3524,18 @@ def simulate_connection(pre_type, post_type, config, myelin_params, repeat_index
 
         # Detect AP first, then align PSP window to real presynaptic spike timing.
         # This avoids "AP exists but PSP not detected" when fixed stimulus anchoring drifts.
-        soma_aps = detect_ap_events(t_array, v_pre_array, neuron_type="pre-neuron")
-        post_aps = detect_ap_events(t_array, v_post_array, neuron_type="post-neuron")
+        soma_aps = detect_ap_events(t_array, v_pre_raw, neuron_type="pre-neuron")
+        post_aps = detect_ap_events(t_array, v_post_raw, neuron_type="post-neuron")
         if post_aps:
             ap_times = ", ".join(f"{float(ap.get('time', np.nan)):.1f}" for ap in post_aps[:10])
             logging.info(f"Post soma AP detected: count={len(post_aps)}, times(ms)=[{ap_times}]")
         else:
             logging.info("Post soma AP detected: count=0 (sub-threshold or no spike)")
 
+        next_stim_for_trigger = float(STIM_PAIR_MS[0])
+        soma_onset = _rev_pair.crossing_time(t_array, v_pre_raw, _protocol.SOMA_MV,
+                                              STIM_FIRST_MS, next_stim_for_trigger)
         psp_trigger_start = float(STIM_FIRST_MS)
-        next_stim_for_trigger = float(STIM_PAIR_MS[0]) if STIM_PAIR_MS else None
-        try:
-            if stim_times:
-                _pair0 = float(STIM_PAIR_MS[0]) if STIM_PAIR_MS else float('inf')
-                valid_pre_ap_times = [
-                    float(ap['time']) for ap in (soma_aps or [])
-                    if ap is not None and 'time' in ap
-                    and float(ap['time']) >= float(STIM_FIRST_MS) - 1.0
-                    and float(ap['time']) < _pair0 - 0.5
-                ]
-                if valid_pre_ap_times:
-                    pre_ap_t = min(valid_pre_ap_times)
-                    delay_hint = float(synapse_nc_delay_hint) if 'synapse_nc_delay_hint' in locals() else 0.5
-                    psp_trigger_start = pre_ap_t + max(0.1, delay_hint)
-        except Exception as e:
-            logging.debug(f"PSP trigger alignment fallback to STIM_FIRST_MS due to: {e}")
 
         # Revision: PSP metrics on a uniform 0.025 ms grid (identity for fixed-step runs); AP detection and the
         # conduction velocity above and below keep the native samples (CVode steps finely around spikes).
@@ -3773,10 +3547,13 @@ def simulate_connection(pre_type, post_type, config, myelin_params, repeat_index
         psp_metrics['trigger_start'] = float(psp_trigger_start)
         psp_metrics['psp_metrics_stim_ms'] = float(STIM_FIRST_MS)
         psp_metrics['psp_metrics_cutoff_ms'] = float(STIM_PAIR_MS[0]) if STIM_PAIR_MS else np.nan
-        psp_metrics['trigger_mode'] = (
-            'pre_ap_aligned' if abs(psp_trigger_start - float(STIM_FIRST_MS)) > 0.05 else 'stim_aligned'
-        )
-        
+        psp_metrics['trigger_mode'] = 'stimulus_window_soma_crossing_latency'
+        psp_metrics['soma_onset_ms'] = soma_onset
+        if soma_onset is not None and np.isfinite(psp_metrics.get('peak_time', np.nan)):
+            psp_metrics['time_to_peak'] = float(psp_metrics['peak_time'] - soma_onset)
+        else:
+            psp_metrics['time_to_peak'] = np.nan
+
         # calculate temporal summation PSP metrics
         temporal_sum_metrics = calculate_temporal_summation_metrics(t_psp_arr, v_psp_arr, pre_type)
         psp_metrics.update(temporal_sum_metrics)
@@ -3874,7 +3651,7 @@ def simulate_connection(pre_type, post_type, config, myelin_params, repeat_index
 
         # Revision: conduction along the whole presynaptic chain, first stimulus.
         # Velocity = distance between the centres of the first and the last node / difference of
-        # their upward crossings of -20 mV; no velocity when the last node does not cross -20 mV.
+        # their upward crossings of the common axon threshold; no velocity without both crossings.
         # With the chain in place this replaces the value above in the result (the value above
         # is kept as conduction_velocity_legacy).
         _rev_conduction = None
@@ -3885,16 +3662,16 @@ def simulate_connection(pre_type, post_type, config, myelin_params, repeat_index
             _rev_win_end = float(STIM_PAIR_MS[0]) if STIM_PAIR_MS else float(STIM_FIRST_MS) + 50.0
             _rev_conduction = _rev_pair.chain_conduction(
                 t_array, _rev_traces, _rev_chain_pre["node_mid_um"],
-                t_from=float(STIM_FIRST_MS), t_to=_rev_win_end, level=-20.0,
+                t_from=float(STIM_FIRST_MS), t_to=_rev_win_end, level=_protocol.AXON_MV,
                 release_threshold=float(netcon_release_threshold), soma_trace=v_pre_raw,
             )
 
-            def _rev_count_up(_v, _level=-20.0):
+            def _rev_count_up(_v, _level=_protocol.AXON_MV):
                 _v = np.asarray(_v, dtype=float)
                 return int(np.count_nonzero((_v[:-1] <= _level) & (_v[1:] > _level))) if _v.size > 1 else 0
 
             _rev_conduction['n_stimuli'] = int(len(stim_times))
-            _rev_conduction['n_spikes_soma'] = _rev_count_up(v_pre_raw)
+            _rev_conduction['n_spikes_soma'] = _rev_count_up(v_pre_raw, _protocol.SOMA_MV)
             _rev_conduction['n_spikes_first_node'] = _rev_count_up(_rev_traces[0])
             _rev_conduction['n_spikes_last_node'] = _rev_count_up(_rev_traces[-1])
             _rev_conduction['release_site'] = (
@@ -4080,21 +3857,24 @@ def simulate_connection(pre_type, post_type, config, myelin_params, repeat_index
         )
         try:
             _rev_tn = np.asarray(t_array, dtype=float)
-            _rev_b = (_rev_tn >= STIM_FIRST_MS - 10.0) & (_rev_tn < STIM_FIRST_MS)
-            _rev_w = (_rev_tn >= STIM_FIRST_MS) & (_rev_tn < STIM_PAIR_MS[0])
 
             def _rev_trace_stats(_v):
                 _v = np.asarray(_v, dtype=float)
                 if _v.size != _rev_tn.size or _v.size == 0:
                     return None
-                _base = float(np.mean(_v[_rev_b])) if np.any(_rev_b) else None
+                # CVODE can skip the entire quiet baseline. Match the PSP
+                # measurement grid for baseline, native samples for APs.
+                tu, vu = _rev_uniform_trace(_rev_tn, _v)
+                mask = (tu >= STIM_FIRST_MS - 5.0) & (tu <= STIM_FIRST_MS - 1.0)
+                if not mask.any():
+                    raise ValueError("Empty first-stimulus baseline")
+                _base = float(np.mean(vu[mask]))
+                delta = vu[(tu >= STIM_FIRST_MS) & (tu < STIM_PAIR_MS[0])] - _base
                 _aps = detect_ap_events(t_array, _v, neuron_type="post-neuron")
                 return dict(
                     n_aps=len(_aps or []),
                     baseline_mV=_base,
-                    first_stim_extreme_deviation_mV=(
-                        float(_v[_rev_w][np.argmax(np.abs(_v[_rev_w] - _base))] - _base)
-                        if (_base is not None and np.any(_rev_w)) else None),
+                    first_stim_extreme_deviation_mV=float(delta[np.argmax(np.abs(delta))]),
                     peak_mV=float(np.max(_v)),
                 )
 
@@ -4109,7 +3889,7 @@ def simulate_connection(pre_type, post_type, config, myelin_params, repeat_index
             result['v_post_other_rev'] = _rev_other
             result['v_post_other_rev_place'] = 'synapse_site' if _rev_psp_at_soma else 'soma'
         except Exception as _rev_e:
-            logging.warning(f"[REV] postsynaptic diagnostics failed: {_rev_e}")
+            raise RuntimeError("Incomplete postsynaptic diagnostics") from _rev_e
         result['rev_synapse'] = dict(
             section=str(syn_section.name()) if syn_section is not None else None, x=float(syn_location),
             z_um=get_section_z_at_rel_position(syn_section, syn_location) if syn_section is not None else None,
@@ -4121,39 +3901,11 @@ def simulate_connection(pre_type, post_type, config, myelin_params, repeat_index
             weight_scale=getattr(post_cell, '_rev_syn_weight_scale', None),
         )
 
-        # ---- True synaptic transmission success (NetCon release criterion) ----
-        # Legacy 'propagation_success' is True whenever a valid conduction
-        # velocity could be measured between intermediate nodes, even if the AP
-        # attenuates below the NetCon release threshold at the distal node that
-        # gates the synapse (terminal conduction block). Here we measure the peak
-        # voltage at the NetCon source node and compare it to the release
-        # threshold to get the physiologically correct release outcome.
-        terminal_ap_peak = None
-        synaptic_transmission_success = None
-        try:
-            v_src_arr = _vector_to_np(v_netcon_src) if ('v_netcon_src' in locals() and v_netcon_src is not None) else None
-            if v_src_arr is not None and v_src_arr.size > 0 and t_array is not None and len(t_array) > 0:
-                t_np = np.asarray(t_array, dtype=float)
-                n = min(len(t_np), len(v_src_arr))
-                t_np = t_np[:n]
-                v_src_arr = v_src_arr[:n]
-                first_stim = float(stim_times[0]) if stim_times else 0.0
-                post_mask = t_np >= first_stim
-                if np.any(post_mask):
-                    terminal_ap_peak = float(np.max(v_src_arr[post_mask]))
-                else:
-                    terminal_ap_peak = float(np.max(v_src_arr))
-                source_disabled = 'disabled' in str(netcon_source_mode).lower()
-                synaptic_transmission_success = bool(
-                    (not source_disabled) and (terminal_ap_peak >= netcon_release_threshold)
-                )
-                logging.info(
-                    f"Synaptic transmission: terminal_ap_peak={terminal_ap_peak:.2f}mV, "
-                    f"release_threshold={netcon_release_threshold:.1f}mV, "
-                    f"mode={netcon_source_mode}, success={synaptic_transmission_success}"
-                )
-        except Exception as _e:
-            logging.warning(f"Failed to compute synaptic_transmission_success: {_e}")
+        # Only the first stimulus contributes to transmission and terminal peak.
+        if _rev_conduction is None:
+            raise RuntimeError("No terminal recording for the single-pulse analysis")
+        terminal_ap_peak = _rev_conduction["peak_last_node_mV"]
+        synaptic_transmission_success = _rev_pair.check_release(_rev_conduction, release_times)
         result['axon_ap_propagation']['terminal_ap_peak'] = terminal_ap_peak
         result['axon_ap_propagation']['synaptic_transmission_success'] = synaptic_transmission_success
         result['axon_ap_propagation']['netcon_release_threshold'] = netcon_release_threshold
@@ -4554,7 +4306,7 @@ def analyze_axonal_ap_propagation(t, v_soma, axon_vs_array, axon_locations, myel
         ap_propagation['axon_length'] = axon_locations[-1] - axon_locations[0]
 
     # detect soma AP
-    soma_aps = detect_ap_events(t, v_soma, threshold=-20, neuron_type="前神经元胞体")
+    soma_aps = detect_ap_events(t, v_soma, threshold=_protocol.SOMA_MV, neuron_type="前神经元胞体")
     if not soma_aps:
         return ap_propagation
 
@@ -4566,7 +4318,7 @@ def analyze_axonal_ap_propagation(t, v_soma, axon_vs_array, axon_locations, myel
     for i, v_axon in enumerate(axon_vs_array):
         # search for AP in a time window after soma_ap_time
         search_window = 20  # Search window size (ms), adjusted based on expected conduction velocity
-        ap_data = check_ap_propagation(t, v_axon, soma_ap_time, search_window, threshold=-20,
+        ap_data = check_ap_propagation(t, v_axon, soma_ap_time, search_window, threshold=_protocol.AXON_MV,
                                        location=f"轴突位置 {axon_locations[i]} μm")
         axon_aps.append(ap_data)
 
@@ -5332,19 +5084,7 @@ def create_synapse(cell, pre_type, post_type, config, varied_params_dict=None, m
             else:
                 dend_section = dend
 
-    # [REV] Synapse site.  In the code as copied the cells stayed in the coordinates of the SWC file
-    # (soma at z = 0, which the layer table reads as SR), so no dendrite was "in SO"; the fallback
-    # took the first dendrite by name, dend_0 = the one-point section of the first dendritic SWC
-    # point drawn through the soma centre (c11471: 20 um long, 12.6 um wide at its middle, input
-    # resistance equal to that of the soma).  Every published two-cell run therefore had its
-    # synapse at the soma end of the first dendrite of the file, and the weights were set there.
-    # With the corrected import the rule above really returns a thin basal branch in SO (c11471:
-    # 0.3 um, 99 um from the soma, 222 MOhm), where the same conductance fires the dendrite.
-    #   NIMG_REV_PAIR_SYN_SITE=first_dendrite (default)  first segment of the first dendrite of the
-    #                                                    file = the published site
-    #   NIMG_REV_PAIR_SYN_SITE=rule                      the rule as written (SO branch / middle of dend[0])
-    #   NIMG_REV_PAIR_SYN_SITE=basal (default)           middle of the thickest first-order basal dendrite
-    #                                                    (revcore.pair_cell.basal_site), weights recalibrated
+    # The CA1 pair protocol uses the thickest first-order basal dendrite.
     _rev_site_mode = "rule"
     _rev_site_info = None
     if _rev_flags.fixed_import():
@@ -5352,8 +5092,7 @@ def create_synapse(cell, pre_type, post_type, config, varied_params_dict=None, m
         if _rev_site_mode == "basal":
             _rev_site_info = _rev_pair.basal_site(cell)
             if _rev_site_info is None:
-                logging.warning("[REV] no first-order basal dendrite: the synapse goes to the first dendrite")
-                _rev_site_mode = "first_dendrite"
+                raise RuntimeError("No basal target in the selected CA1 reconstruction")
             else:
                 dend_section = _rev_site_info["section"]
                 syn_location = float(_rev_site_info["x"])
@@ -6871,118 +6610,8 @@ def get_empty_metrics():
         'variability_index': np.nan
     }
 
-def detect_ap_events(t, v, threshold=-40, neuron_type="", chunk_size=10000):
-    try:
-        import gc
-
-        t = np.array(t, dtype=np.float32)
-        v = np.array(v, dtype=np.float32)
-
-        if np.isscalar(v) or len(v) <= 1:
-            return []
-
-        ap_events = []
-        total_rising_points = 0
-
-        for i in range(0, len(v), chunk_size):
-            chunk_end = min(i + chunk_size, len(v))
-            v_chunk = v[i:chunk_end].view()
-            t_chunk = t[i:chunk_end].view()
-
-            above_threshold = v_chunk > threshold
-            crossings = np.diff(above_threshold.astype(np.int8))
-            rising_indices = np.where(crossings > 0)[0]
-
-            total_rising_points += len(rising_indices)
-
-            for idx in rising_indices:
-                if idx + i + 1 >= len(v):
-                    continue
-
-                actual_idx = idx + i
-
-                search_end = min(actual_idx + 200, len(v))
-                peak_idx = actual_idx + np.argmax(v[actual_idx:search_end])
-
-                if peak_idx >= len(v):
-                    continue
-
-                peak_time = t[peak_idx]
-                peak_value = v[peak_idx]
-
-                if 0 < peak_idx < len(v) - 1:
-                    v_prev = v[peak_idx - 1]
-                    v_peak = v[peak_idx]
-                    v_next = v[peak_idx + 1]
-                    
-                    denominator = 2 * (v_prev - 2 * v_peak + v_next)
-                    if abs(denominator) > 1e-9:
-                        offset = (v_prev - v_next) / denominator
-                        offset = max(-0.5, min(0.5, offset))
-                        
-                        dt = t[1] - t[0] if len(t) > 1 else 0.05
-                        peak_time = peak_time + offset * dt
-
-                try:
-                    start_idx = max(0, int(peak_idx - 10))
-                    end_idx = min(len(v), int(peak_idx + 10))
-
-                    rise_v = v[start_idx:peak_idx + 1].view()
-                    rise_t = t[start_idx:peak_idx + 1].view()
-
-                    if len(rise_v) > 1:
-                        dv_rise = np.diff(rise_v)
-                        dt_rise = np.diff(rise_t)
-                        with np.errstate(divide='ignore', invalid='ignore'):
-                            denom_mask = np.abs(dt_rise) > 1e-12
-                            if np.any(denom_mask):
-                                max_rise_rate = np.max(dv_rise[denom_mask] / dt_rise[denom_mask])
-                            else:
-                                max_rise_rate = 0.0
-                    else:
-                        max_rise_rate = 0
-
-                    fall_v = v[peak_idx:end_idx].view()
-                    fall_t = t[peak_idx:end_idx].view()
-
-                    if len(fall_v) > 1:
-                        dv_fall = np.diff(fall_v)
-                        dt_fall = np.diff(fall_t)
-                        with np.errstate(divide='ignore', invalid='ignore'):
-                            denom_mask = np.abs(dt_fall) > 1e-12
-                            if np.any(denom_mask):
-                                max_fall_rate = np.min(dv_fall[denom_mask] / dt_fall[denom_mask])
-                            else:
-                                max_fall_rate = 0.0
-                    else:
-                        max_fall_rate = 0
-
-                except Exception as err:
-                    max_rise_rate = max_fall_rate = 0
-
-                ap_event = {
-                    'time': float(peak_time),
-                    'peak': float(peak_value),
-                    'width': float(
-                        t[min(end_idx, len(t) - 1)] - t[start_idx]
-                    ),
-                    'max_rise_rate': float(max_rise_rate),
-                    'max_fall_rate': float(max_fall_rate)
-                }
-                ap_events.append(ap_event)
-
-            del v_chunk, t_chunk
-            gc.collect()
-
-        if ap_events:
-            avg_peak = np.mean([ap['peak'] for ap in ap_events])
-            avg_width = np.mean([ap['width'] for ap in ap_events])
-
-        return ap_events
-
-    except Exception as e:
-        logging.error(f"{neuron_type}AP检测过程中出错: {str(e)}")
-        return []
+def detect_ap_events(t, v, threshold=_protocol.SOMA_MV, neuron_type="", chunk_size=10000):
+    return _rev_pair.ap_events(t, v, threshold)
 
 def add_minimal_noise(v, noise_level=0.0025):
     white_noise = np.random.normal(0, noise_level * 1.0, len(v))
@@ -9212,7 +8841,7 @@ def calculate_conduction_velocity(t, v_soma, axon_sections, stim_time, v_axon, p
     logging.info(f"Total axon path length: {total_axon_length:.2f} μm")
 
     # Use consistent AP detection logic
-    soma_aps = detect_ap_events(t, v_soma, threshold=-40, neuron_type="conduction_velocity_calculation-pre_neuron")
+    soma_aps = detect_ap_events(t, v_soma, threshold=_protocol.SOMA_MV, neuron_type="conduction_velocity_calculation-pre_neuron")
 
     if not soma_aps:
         logging.warning("Cannot calculate conduction velocity: no soma AP detected")
@@ -9348,7 +8977,7 @@ def calculate_conduction_velocity(t, v_soma, axon_sections, stim_time, v_axon, p
             first_section_idx = parsed_recording_points[first_node_idx][0] if parsed_recording_points else None
             second_section_idx = parsed_recording_points[second_node_idx][0] if parsed_recording_points else None
             
-            first_aps = detect_ap_events(t, v_first, threshold=-40, neuron_type="第一个郎飞氏结")
+            first_aps = detect_ap_events(t, v_first, threshold=_protocol.AXON_MV, neuron_type="第一个郎飞氏结")
             if first_aps and len(first_aps) > 0:
                 ap_first = {'time': first_aps[0]['time'], 'peak': first_aps[0]['peak']}
                 logging.info(f"第一个郎飞氏结检测到AP: 时间={ap_first['time']:.6f}ms, 峰值={ap_first['peak']:.2f}mV")
@@ -9356,7 +8985,7 @@ def calculate_conduction_velocity(t, v_soma, axon_sections, stim_time, v_axon, p
                 ap_first = None
                 logging.warning(f"第一个郎飞氏结未检测到AP")
             
-            second_aps = detect_ap_events(t, v_second, threshold=-40, neuron_type="第二个郎飞氏结")
+            second_aps = detect_ap_events(t, v_second, threshold=_protocol.AXON_MV, neuron_type="第二个郎飞氏结")
             if second_aps and len(second_aps) > 0:
                 ap_second = {'time': second_aps[0]['time'], 'peak': second_aps[0]['peak']}
                 logging.info(f"第二个郎飞氏结检测到AP: 时间={ap_second['time']:.6f}ms, 峰值={ap_second['peak']:.2f}mV")
@@ -9538,12 +9167,12 @@ def calculate_conduction_velocity(t, v_soma, axon_sections, stim_time, v_axon, p
             location_name = f"轴突记录点{idx}"
             
             test_ap = check_ap_propagation(t, test_v_axon, soma_ap_time,
-                                          search_window=search_window, threshold=-30,
+                                          search_window=search_window, threshold=_protocol.AXON_MV,
                                           location=location_name)
             
             if test_ap is None:
                 test_ap = check_ap_propagation(t, test_v_axon, soma_ap_time,
-                                             search_window=search_window, threshold=-20,
+                                             search_window=search_window, threshold=_protocol.AXON_MV,
                                              location=f"{location_name}(宽松阈值)")
             
             if test_ap is not None:
@@ -9576,12 +9205,12 @@ def calculate_conduction_velocity(t, v_soma, axon_sections, stim_time, v_axon, p
     else:
         terminal_v_axon = v_axon
         axon_ap = check_ap_propagation(t, terminal_v_axon, soma_ap_time,
-                                      search_window=search_window, threshold=-30,
+                                      search_window=search_window, threshold=_protocol.AXON_MV,
                                       location="轴突记录点")
 
         if axon_ap is None:
             axon_ap = check_ap_propagation(t, terminal_v_axon, soma_ap_time,
-                                          search_window=search_window, threshold=-20,
+                                          search_window=search_window, threshold=_protocol.AXON_MV,
                                           location="轴突记录点(宽松阈值)")
 
         if axon_ap is None:
@@ -9840,6 +9469,16 @@ def plot_myelin_trend(df, save_dir, include_repeats=False):
                 save_figure(fig, os.path.join(save_dir, f'propagation_state_ratio_{pre}_to_{post}'))
                 plt.close(fig)
 
+def _release_static_pair(result):
+    """Global CVODE advances every live section, even a disconnected previous pair."""
+    owned = set(result["pre_cell"].all_sections) | set(result["post_cell"].all_sections)
+    sections = list(h.allsec())
+    if set(sections) != owned:
+        raise RuntimeError("Unexpected sections outside the current pair; refusing to delete them")
+    for section in reversed(sections):
+        h.delete_section(sec=section)
+
+
 def simulate_myelin_gradient(config, myelin_range=None):
     logging.info("开始神经元类型特异性髓鞘梯度仿真...")
 
@@ -10024,11 +9663,15 @@ def simulate_myelin_gradient(config, myelin_range=None):
                     except Exception as e:
                         logging.warning(f"    [RESUME] 读取缓存metrics失败，将重新运行该重复: {e}")
 
+                if list(h.allsec()):
+                    raise RuntimeError("Static trial must start with no previous NEURON sections")
+                result = None
                 try:
                     myelin_params = MyelinParameters(
                         layers=layers,
                         thickness=None,
                         integrity=1.0,
+                        cell_type=pre_type,
                         myelin_index_override=myelin_index_override
                     )
 
@@ -10090,7 +9733,7 @@ def simulate_myelin_gradient(config, myelin_range=None):
                             metrics.update({
                                 'repeat': repeat_idx + 1,
                                 'pre_myelin_layers': layers,
-                                'post_myelin_layers': layers,
+                                'post_myelin_layers': result['rev_cells']['post']['myelin_layers'],
                                 'connection_type': connection_name,
                                 'pre_type': pre_type,
                                 'post_type': post_type,
@@ -10154,7 +9797,7 @@ def simulate_myelin_gradient(config, myelin_range=None):
                                     status="completed", section="Section_3",
                                     connection_type=connection_name, myelin_layers=int(layers),
                                     repeat=int(repeat_idx + 1),
-                                    ecs_source=f"Section_1 Simulation_{repeat_idx + 1}_*_New",
+                                    ecs_source=f"{_rev_flags.snapshot()['NIMG_REV_ECS_DATA_DIR']}/Simulation_{repeat_idx + 1}_*_New",
                                     biological_noise=bool(ENABLE_BIOLOGICAL_NOISE),
                                     tstop_ms=float(getattr(config, "sim_time", SIM_TIME_MS)),
                                     n_samples=int(len(result.get('t', []))),
@@ -10183,7 +9826,7 @@ def simulate_myelin_gradient(config, myelin_range=None):
                                     psp={
                                         _k: (float(_rev_psp[_k]) if isinstance(_rev_psp.get(_k), (int, float)) else None)
                                         for _k in ('amplitude', 'baseline', 'peak', 'rise_time', 'decay_tau',
-                                                   'half_width', 'latency', 'trigger_start')
+                                                   'half_width', 'latency', 'trigger_start', 'soma_onset_ms', 'time_to_peak')
                                     },
                                 )
                             except Exception as _e_rev:
@@ -10266,6 +9909,11 @@ def simulate_myelin_gradient(config, myelin_range=None):
                     import traceback as _tb
                     logging.error(f"    错误详情: {_tb.format_exc()}")
                     continue
+                finally:
+                    if result is not None:
+                        _release_static_pair(result)
+                        result = None
+                        gc.collect()
 
             if layer_results:
                 try:
@@ -10384,7 +10032,6 @@ def simulate_myelin_gradient(config, myelin_range=None):
 
         except Exception as e:
             logging.error(f"生成最终分析失败: {str(e)}")
-            import traceback
             logging.error(f"异常详情: {traceback.format_exc()}")
             if all_results:
                 try:
@@ -10944,10 +10591,11 @@ def create_final_report(all_results, save_path):
                     rise_mean = float(layer_subset[rise_col].mean(skipna=True)) if rise_col else float('nan')
                     decay_mean = float(layer_subset[decay_col].mean(skipna=True)) if decay_col else float('nan')
                     dur_mean = float(layer_subset[dur_col].mean(skipna=True)) if dur_col else float('nan')
+                    pdf.set_x(pdf.l_margin)  # PyFPDF and fpdf2 leave different x positions after multi_cell.
                     pdf.multi_cell(
                         0,
                         7,
-                        f"  Myelin layers={layer_val}: amplitude={amp_mean:.2f} mV, rise={rise_mean:.2f} ms, decay={decay_mean:.2f} ms, duration={dur_mean:.2f} ms"
+                        f"  Myelin wraps={layer_val}: amplitude={amp_mean:.2f} mV, rise={rise_mean:.2f} ms, decay={decay_mean:.2f} ms, duration={dur_mean:.2f} ms",
                     )
                 pdf.ln(1)
         else:
@@ -10980,17 +10628,12 @@ def create_final_report(all_results, save_path):
             pdf.cell(200, 10, f"{pre_type} -> {post_type}", ln=True)
 
             pdf.set_font("Arial", size=10)
-            pdf.multi_cell(0, 10, f"Mean amplitude: {subset['amplitude'].mean():.2f} mV")
-            pdf.multi_cell(0, 10, f"Mean rise time: {subset['rise_time'].mean():.2f} ms")
-            pdf.multi_cell(0, 10, f"Mean decay time: {subset['decay_time'].mean():.2f} ms")
+            for label, field, unit in (("amplitude", "amplitude", "mV"), ("rise time", "rise_time", "ms"),
+                                       ("decay time", "decay_time", "ms")):
+                pdf.set_x(pdf.l_margin)
+                pdf.multi_cell(0, 10, f"Mean {label}: {subset[field].mean():.2f} {unit}")
 
             pdf.ln(5)
-
-    pdf.set_font("Arial", 'B', 14)
-    pdf.cell(200, 10, "Conclusions", ln=True)
-    pdf.set_font("Arial", size=12)
-    pdf.multi_cell(0, 10,
-                   "The simulation results show significant changes in PSP amplitude and temporal characteristics with varying myelin parameters.")
 
     pdf.output(save_path)
 
@@ -11093,7 +10736,7 @@ def main(num_repeat=GLOBAL_NUM_REPEATS):
 
     logging.info("All simulations and analyses completed")
 
-def check_ap_propagation(t, v, reference_time, search_window=100, threshold=-50, location="Unknown"):
+def check_ap_propagation(t, v, reference_time, search_window=100, threshold=_protocol.AXON_MV, location="Unknown"):
 
     if reference_time is None:
         logging.warning(f"参考时间为空，无法在{location}搜索AP")

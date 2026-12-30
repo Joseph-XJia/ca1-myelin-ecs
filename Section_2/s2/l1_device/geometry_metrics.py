@@ -2,7 +2,7 @@
 # Layer: L1_device
 # Role: ECS geometry metrics.
 from __future__ import annotations
-from s2.l2_pipeline.homo_runtime import *  # noqa: F401,F403
+from s2.l2_pipeline.homo_runtime import np, ndi, _NDIMAGE
 
 from s2.l1_device.homogenize_core import homogenize, analytic_btc, t50_from_Dstar, tX_from_Dstar, _save_fig_data
 
@@ -32,8 +32,8 @@ def geometry_metrics(mask, dx_m, return_width=False):
         sizes = np.bincount(lab.ravel())[1:]
         out["largest_cc_frac"] = float(sizes.max() / sizes.sum())
         out["n_components"] = int(n)
-        left_labels = set(np.unique(lab[:, 0]).tolist()) - {0}
-        right_labels = set(np.unique(lab[:, -1]).tolist()) - {0}
+        left_labels = set(np.unique(lab[0, :]).tolist()) - {0}
+        right_labels = set(np.unique(lab[-1, :]).tolist()) - {0}
         perc_labels = left_labels & right_labels
         out["percolates_x"] = bool(len(perc_labels) > 0)
         out["percolating_frac"] = float(sum(sizes[int(l) - 1] for l in perc_labels) / sizes.sum()) \
@@ -55,11 +55,11 @@ def geometry_metrics(mask, dx_m, return_width=False):
 def _make_parallel_stripes(H=200, W=200, open_frac=0.5, axis="x"):
     mask = np.zeros((H, W), dtype=bool)
     if axis == "x":
-        n_open = int(round(open_frac * H))
-        mask[:n_open, :] = True
-    else:
         n_open = int(round(open_frac * W))
         mask[:, :n_open] = True
+    else:
+        n_open = int(round(open_frac * H))
+        mask[:n_open, :] = True
     return mask
 
 

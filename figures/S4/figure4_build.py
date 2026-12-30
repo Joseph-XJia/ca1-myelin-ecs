@@ -88,7 +88,7 @@ _CORRECTED_METRICS_COLS = ['amplitude', 'rise_time', 'decay_time', 'half_width',
 
 def _load_corrected_metrics():
     # S4_NO_JUMP_CORRECTION=1: use the untruncated values of the original xlsx
-    if os.environ.get('S4_NO_JUMP_CORRECTION') == '1' or not os.path.exists(_CORRECTED_METRICS_PATH):
+    if os.environ.get('S4_NO_JUMP_CORRECTION', '1') == '1' or not os.path.exists(_CORRECTED_METRICS_PATH):
         return None
     df = pd.read_csv(_CORRECTED_METRICS_PATH)
     df = df.set_index(['conn', 'repeat', 'phase'])
@@ -119,9 +119,7 @@ _PAIRED_REBASE_COLS = {'paired_summation': 'summation', 'paired_max_amplitude': 
 
 
 def _load_paired_rebaselined():
-    """S4_PAIRED_BASELINE=single: the paired metrics recomputed with the single-stimulus baseline of the same phase
-    (_rebaseline_paired_metrics.py) replace those of paired_stim_results.xlsx, whose baseline is the mean over the first 9 ms of the phase
-    (the settling transient of the run in the initial phase, the tail of the previous paired IPSP in the others)."""
+    """Optional independent recomputation; it must agree with the simulation's single-stimulus baseline."""
     if os.environ.get('S4_PAIRED_BASELINE') != 'single':
         return None
     if not os.path.exists(_PAIRED_REBASE_PATH):
@@ -145,8 +143,7 @@ def load_connection(conn_folder, short=None):
             diag = pd.read_csv(os.path.join(rep_dir, 'single_stim_conduction_diagnostics.csv'))
             diag_single = diag[diag['netcon_threshold_mv'].notna()].drop_duplicates('phase', keep='first').set_index('phase')
         except Exception as e:
-            print(f'[skip] {rep_dir}: {e}')
-            continue
+            raise ValueError(f'Invalid S4 inputs: {rep_dir}') from e
         for ph in PHASES:
             row = {'repeat': r, 'phase': ph}
             if ph in single.index:
@@ -171,7 +168,8 @@ def load_connection(conn_folder, short=None):
             if _PAIRED_REBASE_DF is not None and short is not None and (short, r, ph) in _PAIRED_REBASE_DF.index:
                 prow = _PAIRED_REBASE_DF.loc[(short, r, ph)]
                 for col, src in _PAIRED_REBASE_COLS.items():
-                    row[col] = float(prow[src])
+                    if not np.isclose(float(prow[src]), float(row[col]), rtol=1e-8, atol=1e-9):
+                        raise ValueError(f'Rebaselined value differs: {short} {r} {ph} {col}')
             if ph in diag_single.index:
                 row['terminal_ap_peak_mv'] = diag_single.loc[ph, 'terminal_ap_peak_mv']
                 row['conduction_margin_mv'] = diag_single.loc[ph, 'conduction_margin_mv']
@@ -192,6 +190,8 @@ def load_all():
     for folder, short, psp, color, marker in CONN_TYPES:
         df = load_connection(folder, short=short)
         n_done = df['repeat'].nunique() if len(df) else 0
+        if n_done != N_REPEATS or len(df) != N_REPEATS * len(PHASES):
+            raise ValueError(f'Incomplete S4 batch for {short}')
         print(f'{short}: {n_done}/{N_REPEATS} repeats loaded')
         data[short] = df
     if _CORRECTED_METRICS_DF is not None:
@@ -878,7 +878,7 @@ def plot_panel_h(data, phase_records=None):
     if phase_records is not None:
         check_grid(phase_records)
         points = points.merge(phase_records, on=KEYS, validate='one_to_one')
-        if (not np.allclose(points.myelin_index, points.nominal_x, rtol=0, atol=1e-12) or
+        if (not np.allclose(points.myelin_index, points.x, rtol=0, atol=1e-12) or
                 (_CORRECTED_METRICS_DF is None and not np.allclose(points.amplitude, points.amp, rtol=0, atol=1e-12))):
             raise ValueError('Fig 4g: workbook and manifest disagree')
         points['myelin_index'] = points.x

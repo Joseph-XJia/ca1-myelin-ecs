@@ -16,7 +16,7 @@ from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 
-from . import axon_chain, flags, manifest, swc_import
+from . import axon_chain, flags, manifest, protocol, swc_import
 
 _TREE_CACHE: Dict[str, swc_import.SwcTree] = {}
 
@@ -43,6 +43,7 @@ def _tree(path: str) -> swc_import.SwcTree:
     key = os.path.normpath(os.path.abspath(path))
     t = _TREE_CACHE.get(key)
     if t is None:
+        protocol.verify_swc(key)
         t = swc_import.read_swc(key)
         _TREE_CACHE[key] = t
     return t
@@ -57,6 +58,9 @@ def build(morph_file: str, *, prefix: str = "", Ra: Optional[float] = None, cm: 
     Frame: NIMG_REV_PAIR_ALIGN=1 -> dendritic axis on +z, soma at (0, 0, NIMG_REV_PAIR_SOMA_Z);
     0 -> coordinates of the file.
     """
+    name_swc = os.path.basename(str(morph_file))
+    if name_swc not in protocol.PYRAMIDAL + protocol.INTERNEURON:
+        raise ValueError(f"Not a CA1 pair reconstruction: {name_swc}")
     tree = _tree(morph_file)
     pfx = str(prefix or "").strip()
     if pfx and not pfx.endswith("_"):
@@ -97,10 +101,12 @@ def build(morph_file: str, *, prefix: str = "", Ra: Optional[float] = None, cm: 
             if m["kind"] not in ("basal", "apical"):
                 other_kinds.add(m["kind"])
     cell.morph_file = morph_file
-    cell.is_interneuron = not os.path.basename(str(morph_file)).startswith("c")
+    cell.is_interneuron = name_swc in protocol.INTERNEURON
     cell._rev_built = built
     ap = built.axon_path
     cell.rev = dict(
+        morphology=name_swc,
+        morphology_sha256=protocol.catalog()[name_swc]["sha256"],
         importer="revcore.swc_import", frame="slab (aligned)" if flags.pair_align() else "swc file",
         soma_position=[float(v) for v in built.position], soma_kind=built.soma_kind,
         n_sections=int(built.stats.get("nsec_total", 0)), n_segments=int(built.stats.get("nseg_total", 0)),
@@ -309,6 +315,46 @@ class SegmentCurrents:
         return out, diag
 
 
+def ap_events(t, v, threshold=protocol.SOMA_MV):
+    """One event per upward crossing, even across chunk boundaries on an adaptive time grid."""
+    t, v = np.asarray(t, float), np.asarray(v, float)
+    if v.ndim != 1 or t.shape != v.shape or not np.all(np.isfinite(v)):
+        raise ValueError("Invalid AP trace")
+    starts = np.flatnonzero((v[:-1] <= threshold) & (v[1:] > threshold)) + 1
+    ends = np.flatnonzero((v[:-1] > threshold) & (v[1:] <= threshold)) + 1
+    out = []
+    for i in starts:
+        k = np.searchsorted(ends, i)
+        j = int(ends[k]) if k < ends.size else len(t)
+        peak = int(i + np.argmax(v[i:j]))
+        cross = t[i-1] + (threshold - v[i-1]) * (t[i] - t[i-1]) / (v[i] - v[i-1])
+        dt = np.diff(t[i-1:min(j+1, len(t))])
+        dv = np.diff(v[i-1:min(j+1, len(t))])
+        rates = dv[dt > 0] / dt[dt > 0]
+        out.append(dict(time=float(cross), peak_time=float(t[peak]), index=peak, peak=float(v[peak]),
+                        width=float(t[min(j, len(t)-1)] - cross),
+                        max_rise_rate=float(rates.max(initial=0)), max_fall_rate=float(rates.min(initial=0))))
+    return out
+
+
+def terminal_source(cell):
+    """Use the exact same segment for the NetCon, peak measurement and arrival time."""
+    chain = cell._rev_chain
+    if not chain or not chain["nodes"] or not hasattr(chain["nodes"][-1](0.5), "hh"):
+        raise RuntimeError("Missing active terminal node; somatic fallback is not allowed")
+    return chain["nodes"][-1]
+
+
+def check_release(conduction, release_times):
+    """NetCon.record reports source times, not postsynaptic arrival after the delay."""
+    start, stop = conduction["window_ms"]
+    actual = [float(x) for x in release_times if start <= x < stop]
+    conduction["source_events_ms"] = actual
+    if bool(actual) != conduction["last_node_reaches_release_threshold"]:
+        raise RuntimeError(f"NetCon/terminal crossing discrepancy in [{start}, {stop}) ms: {actual}")
+    return bool(actual)
+
+
 def crossing_time(t, v, level: float, t_from: float, t_to: float) -> Optional[float]:
     """First upward crossing of ``level`` in [t_from, t_to), linearly interpolated."""
     t = np.asarray(t, float)
@@ -331,7 +377,7 @@ def crossing_time(t, v, level: float, t_from: float, t_to: float) -> Optional[fl
 
 
 def chain_conduction(t, node_traces: Sequence[np.ndarray], node_mid_um: Sequence[float], *,
-                     t_from: float, t_to: float, level: float = -20.0,
+                     t_from: float, t_to: float, level: float = protocol.AXON_MV,
                      release_threshold: Optional[float] = None, soma_trace=None) -> dict:
     """Conduction of the action potential evoked in [t_from, t_to) along the chain.
 
@@ -340,29 +386,35 @@ def chain_conduction(t, node_traces: Sequence[np.ndarray], node_mid_um: Sequence
     """
     t = np.asarray(t, float)
     win = (t >= t_from) & (t < t_to)
-    peaks = []
+    if win.sum() < 2 or len(node_traces) != len(node_mid_um) or not len(node_traces):
+        raise ValueError("Incomplete node recordings or invalid stimulus window")
+    peaks, below = [], []
     for v in node_traces:
         v = np.asarray(v, float)
-        n = min(v.size, t.size)
-        w = win[:n]
-        peaks.append(float(np.max(v[:n][w])) if np.any(w) else None)
-    out = dict(level_mV=float(level), window_ms=[float(t_from), float(t_to)], n_nodes=len(peaks),
-               node_peaks_mV=[None if p is None else round(p, 2) for p in peaks],
+        if v.shape != t.shape:
+            raise ValueError("Node voltage and time arrays must match")
+        w = v[win]
+        if not np.isfinite(w).all():
+            raise ValueError("Non-finite node voltage")
+        if not np.any((w[:-1] <= level) & (w[1:] > level)):
+            below.append(len(peaks))
+        peaks.append(float(np.max(w)))
+    out = dict(level_mV=float(level), soma_level_mV=protocol.SOMA_MV,
+               window_ms=[float(t_from), float(t_to)], n_nodes=len(peaks),
+               node_peaks_mV=[round(p, 2) for p in peaks],
                node_mid_um=[round(float(x), 2) for x in node_mid_um])
-    if not peaks:
-        out.update(reaches_last_node=False, velocity_m_s=None)
-        return out
-    below = [i for i, p in enumerate(peaks) if p is None or p <= level]
     out["first_node_below_level"] = below[0] if below else None
     out["nodes_above_level"] = int(len(peaks) - len(below))
     out["peak_first_node_mV"] = peaks[0]
     out["peak_last_node_mV"] = peaks[-1]
-    out["reaches_last_node"] = bool(peaks[-1] is not None and peaks[-1] > level)
     if release_threshold is not None:
         out["release_threshold_mV"] = float(release_threshold)
-        out["last_node_reaches_release_threshold"] = bool(peaks[-1] is not None and peaks[-1] >= release_threshold)
+        tr = crossing_time(t, node_traces[-1], release_threshold, t_from, t_to)
+        out["t_cross_release_ms"] = tr
+        out["last_node_reaches_release_threshold"] = tr is not None
     t0 = crossing_time(t, node_traces[0], level, t_from, t_to)
     t1 = crossing_time(t, node_traces[-1], level, t_from, t_to)
+    out["reaches_last_node"] = t1 is not None
     out["t_cross_first_node_ms"] = t0
     out["t_cross_last_node_ms"] = t1
     dist = float(node_mid_um[-1] - node_mid_um[0]) if len(node_mid_um) >= 2 else 0.0
@@ -372,7 +424,7 @@ def chain_conduction(t, node_traces: Sequence[np.ndarray], node_mid_um: Sequence
         out["conduction_time_ms"] = float(t1 - t0)
         out["velocity_m_s"] = float(dist * 1e-3 / (t1 - t0))
     if soma_trace is not None:
-        ts = crossing_time(t, soma_trace, level, t_from, t_to)
+        ts = crossing_time(t, soma_trace, protocol.SOMA_MV, t_from, t_to)
         out["t_cross_soma_ms"] = ts
         if ts is not None and t1 is not None:
             out["soma_to_last_node_ms"] = float(t1 - ts)

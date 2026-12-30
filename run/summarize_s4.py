@@ -55,7 +55,7 @@ def load(root, only):
                          cond=d.get("rev_conduction") or {}, post=d.get("rev_post") or {},
                          cells=d.get("rev_cells") or {}, wall=d.get("wall_simulate_s"), rss=d.get("peak_rss_mb"),
                          n_pre_spikes=len(d.get("pre_soma_spike_times_ms") or []),
-                         n_post_up=len(d.get("post_trace_upward_0mV_ms") or []), source="harness"))
+                         n_post_up=len(d["post_trace_upward_ms"]), source="harness"))
     for p in glob.glob(os.path.join(root, "*", "*_to_*", "repeat_*", "rev_manifest.json")):
         batch = os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(p))))
         if only and batch not in only:
@@ -68,7 +68,7 @@ def load(root, only):
                          env=d.get("environment"), phases=d.get("phases") or {},
                          cond=d.get("conduction") or {}, post=d.get("post") or {}, cells=d.get("cells") or {},
                          wall=None, rss=d.get("peak_rss_mb"), n_pre_spikes=(d.get("conduction") or {}).get("n_spikes_soma"),
-                         n_post_up=((d.get("post") or {}).get("soma") or {}).get("n_upward_crossings_0mV"),
+                         n_post_up=d["post"]["soma"]["n_upward_crossings"],
                          source="manifest"))
     return runs
 
@@ -101,7 +101,7 @@ def main():
               f"{ms([p.get('chain_internode_um') for p in pre], 1, 5).strip()} um, length "
               f"{ms([p.get('chain_length_um') for p in pre], 0, 5).strip()} um, calibre "
               f"{ms([p.get('chain_diam_um') for p in pre], 3, 5).strip()} um; pre soma spikes "
-              f"{[d.get('n_pre_spikes') for d in docs]}; post trace crossings of 0 mV {[d.get('n_post_up') for d in docs]}; "
+              f"{[d.get('n_pre_spikes') for d in docs]}; post trace crossings of -20 mV {[d.get('n_post_up') for d in docs]}; "
               f"wall s {ms([d.get('wall') for d in docs], 0, 5).strip()}; peak RSS MB {ms([d.get('rss') for d in docs], 0, 5).strip()}")
         print("   phase        wraps | release reach |  velocity m/s (n)     | PSP amplitude mV (all repeats; failed release = 0) | soma deflection    site deflection    |"
               " paired max mV      | last-node peak mV")

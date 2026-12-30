@@ -7,7 +7,7 @@ Sources (figures_data/s2_homog32/, fetched from homog32/results/):
                          T10/T50/T90 of the analytic breakthrough with D_free = 0.5 um^2/ms over the width of the domain)
   geom_<r>_<layer>.json  s2_metrics32.py: the manuscript's geometry_metrics on the same masks, 'walls_removed' case
 Column definitions follow s2/l2_pipeline/homogenization_batch.py and s2/l1_device/homogenize_core.py of the submitted pipeline:
-  x is array axis 1 (Mxx = M_axis1), y is array axis 0; lamx = sqrt(alpha/Mxx); aniso = |Mxx - Myy| / (Mxx + Myy); D* = D_free M / alpha;
+  x is array axis 0 (Mxx = M_axis0), y is array axis 1; lamx = sqrt(alpha/Mxx); aniso = |Mxx - Myy| / (Mxx + Myy); D* = D_free M / alpha;
   D_aniso_ratio = D*_x / D*_y; "bare" = MY-, "myelin" = MY+.
 
     python figures/S2/build_rev_csv.py
@@ -16,7 +16,7 @@ import csv
 import json
 from pathlib import Path
 
-REV = Path(__file__).resolve().parents[3]
+REV = Path(__file__).resolve().parents[2]
 DATA = REV / "figures_data" / "s2_homog32"
 OUT = DATA / "homogenization_results_rev.csv"
 SUBMITTED = DATA / "homogenization_results_SUBMITTED.csv"
@@ -26,7 +26,7 @@ LAYERS = ("stratum_oriens", "pyramidal_layer", "stratum_radiatum", "stratum_lacu
 
 def cond_values(h: dict, g: dict) -> dict:
     a = h["alpha"]
-    mxx, myy = h["M_axis1"], h["M_axis0"]
+    mxx, myy = h["M_axis0"], h["M_axis1"]
     m = 0.5 * (mxx + myy)
     return dict(
         alpha=a, lam=h["lambda"], lamx=(a / mxx) ** 0.5, lamy=(a / myy) ** 0.5, aniso=abs(mxx - myy) / (mxx + myy), M=m,
@@ -39,7 +39,6 @@ def cond_values(h: dict, g: dict) -> dict:
 
 
 def main() -> None:
-    header = next(csv.reader(open(SUBMITTED, encoding="utf-8-sig")))
     rows = []
     for r in range(1, 9):
         for layer in LAYERS:
@@ -67,8 +66,8 @@ def main() -> None:
             for t in ("T10", "T50", "T90"):
                 row[f"{t}_bare_ms"], row[f"{t}_myelin_ms"] = mm[f"{t}_ms"], mp[f"{t}_ms"]
             row["T50_ratio_MYplus_over_MYminus"] = mp["T50_ms"] / mm["T50_ms"]
-            assert set(row) == set(header), sorted(set(header) ^ set(row))
             rows.append(row)
+    header = list(rows[0])
     with open(OUT, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=header)
         w.writeheader()
@@ -80,6 +79,8 @@ def main() -> None:
         mu = sum(vals) / n
         return mu, (sum((v - mu) ** 2 for v in vals) / (n - 1)) ** 0.5
 
+    if not SUBMITTED.is_file():
+        return
     sub = list(csv.DictReader(open(SUBMITTED, encoding="utf-8-sig")))
     print(f"{'column':22s} {'submitted MY+':>16s} {'submitted MY-':>16s} {'revised MY+':>16s} {'revised MY-':>16s}")
     for col in ("alpha", "lam", "DstarRatio", "D_aniso_ratio", "aniso", "constrictivity", "M", "ssa_um_inv", "width_cv", "T50", "T90"):

@@ -3,7 +3,7 @@
 
 Same formulas as the submitted pipeline (Section_1/s1/l1_device/lbm_core.py, extract_field_scalars_for_pairing.py):
   kinetic energy  KE = 1/2 rho |u|^2                       (rho = 1: the density spread over the fluid is < 2e-6)
-  energy flux     |(ux dKE/dx, uy dKE/dy)|                 (gradient of the unmasked KE field)
+  KE-gradient index |(ux dKE/dx, uy dKE/dy)| (legacy CSV key "flux"; NOT a transported energy flux)
   dissipation     nu |grad u|^2
   vorticity       duy/dx - dux/dy
   speed x width   |u| w, w = 2 x distance to the nearest solid node (the ECS width map of the submitted Pe/Re maps, here
@@ -66,6 +66,11 @@ def load_geom(name, k, with_ecs=False, geom_dir=BASE):
     return (ob, om, ecs) if with_ecs else (ob, om)
 
 
+def gradient_xy(a):
+    """Periodic x on axis 0; nonperiodic y on axis 1."""
+    return (np.roll(a, -1, axis=0) - np.roll(a, 1, axis=0)) / 2, np.gradient(a, axis=1)
+
+
 def field_stats(ux, uy, obst, nu, uref, scale_nm, wall):
     """Statistics over the fluid nodes, for each near-wall exclusion in BANDS_UM (fields and gradients on the whole domain).
 
@@ -82,11 +87,11 @@ def field_stats(ux, uy, obst, nu, uref, scale_nm, wall):
     width_nm = ndimage.distance_transform_edt(fl) * 2.0 * scale_nm
     uw = speed * width_nm
     ke = 0.5 * (ux ** 2 + uy ** 2)
-    gx, gy = np.gradient(ke)
+    gx, gy = gradient_xy(ke)
     flux = np.sqrt((ux * gx) ** 2 + (uy * gy) ** 2)
     del gx, gy
-    dux_dx, dux_dy = np.gradient(ux)
-    duy_dx, duy_dy = np.gradient(uy)
+    dux_dx, dux_dy = gradient_xy(ux)
+    duy_dx, duy_dy = gradient_xy(uy)
     g2 = dux_dx ** 2 + dux_dy ** 2 + duy_dx ** 2 + duy_dy ** 2
     vort = np.abs(duy_dx - dux_dy)
     div = np.abs(dux_dx + duy_dy)

@@ -35,7 +35,7 @@ def spikes(run):
         trains = []
         for i in range(n):
             key = f"spikes_percell_{kind}_{i}_ms"
-            st = np.sort(np.asarray(mat[key], float).ravel()) if key in mat else np.array([])
+            st = np.sort(np.asarray(mat[key], float).ravel()).round(6)
             trains.append(st[(st >= 0) & (st < WINDOW_MS)])
         out[kind] = trains
     return out
@@ -55,6 +55,15 @@ def compare_repeat(s6_root, s5_root, repeat):
         row["error"] = f"S6 status {status}"
         return row
     ma, mb = manifest(a), manifest(b)
+    for run, m in ((a, ma), (b, mb)):
+        proof = json.loads((run.parent / "verified.json").read_text(encoding="utf-8"))
+        if (m["status"] != "completed" or m["repeat"] != repeat or proof["kind"] != "production"
+                or m["event_detection"]["soma_threshold_mV"] != -20 or m["event_detection"]["axon_threshold_mV"] != 0
+                or proof["geometry"] != ma["environment"]["NIMG_REV_GEOMETRY_DIGEST"]
+                or proof["code"] != ma["environment"]["NIMG_REV_CODE_DIGEST"]):
+            raise ValueError(f"Incompatible production data: {run}")
+    if (ma["environment"]["NIMG_REV_ARM"], mb["environment"]["NIMG_REV_ARM"]) != ("dynamic", "G2_high"):
+        raise ValueError("Expected dynamic versus G2-High")
     row["structure_sha1_s6"] = ma["network"]["structure_sha1"]
     row["structure_sha1_s5"] = mb["network"]["structure_sha1"]
     row["weights_sha1_s6"] = ma["network"]["weights_delays_sha1"]

@@ -1,0 +1,28 @@
+{
+  "pyramidal_layer": {
+    "myelin_layers_low": 2,
+    "myelin_layers_high_pyramidal": 16,
+    "myelin_layers_high_interneuron": 8,
+    "porosity_bare": 0.33528218750000005,
+    "porosity_myelin": 0.18461368749999996,
+    "ecs_fraction_bare": 0.33528218750000005,
+    "ecs_volume_factor": 1.8161285440983357,
+    "current_layer": "pyramidal_layer",
+    "timestamp": "20261226_223105",
+    "regenerated_from": "pack_fine_processes.py",
+    "packing_version": "periodic-x-v2",
+    "section1_sim_index": 2,
+    "mech1_endpoint": "MY_minus",
+    "mech1_pair_repeat_index": 1,
+    "mech1_pair_sim_indices": [
+      2
+    ],
+    "mech1_partner_sim_index": null,
+    "mech1_v_MY_plus": 1.0521257586381934,
+    "mech1_v_MY_minus": 1.9107956222439393,
+    "mech1_ref_myelin_porosity": 0.1754673203125,
+    "mech1_assignment_rule": "independent_porosity_normalized_v2",
+    "geometry": "dense_gap38nm",
+    "source_geometry": "Simulation_2_pyramidal_layer"
+  }
+}

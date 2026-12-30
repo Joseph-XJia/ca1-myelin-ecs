@@ -124,21 +124,27 @@ def edge_check(phase_dir):
     def arr(m, p, v):
         return np.array([np.nan if val[(r, p, v)][m] in ("", "None") else float(val[(r, p, v)][m]) for r in reps])
 
-    n_flag = n_start = 0
+    n_flag = n_start = n_estimable = 0
     fam = Counter()
     contrast = Counter()
     for m in metrics:
         for a, b in pec.CONTRASTS:
             full = arr(m, a, "full") - arr(m, b, "full")
-            trim = flags(full, arr(m, a, "trimmed") - arr(m, b, "trimmed"))
-            tail = flags(full, arr(m, a, "tail") - arr(m, b, "tail"))
+            early = arr(m, a, "trimmed") - arr(m, b, "trimmed")
+            late = arr(m, a, "tail") - arr(m, b, "tail")
+            if not np.isfinite([full, early, late]).all():
+                continue
+            n_estimable += 1
+            trim = flags(full, early)
+            tail = flags(full, late)
             if trim:
                 n_flag += 1
-                if trim - tail:
+                if not tail:
                     n_start += 1
                     fam[family(m)] += 1
                     contrast[f"{a}-{b}"] += 1
-    print(f"  flagged when the first 200 ms are removed: {n_flag} of {len(metrics) * len(pec.CONTRASTS)}")
+    print(f"  flagged when the first 200 ms are removed: {n_flag} of {n_estimable} estimable "
+          f"({len(metrics) * len(pec.CONTRASTS)} planned)")
     print(f"  not reproduced by the equally short window (start-specific): {n_start}")
     print(f"  start-specific by family: {dict(fam)}")
     print(f"  start-specific by contrast: {dict(contrast)}")

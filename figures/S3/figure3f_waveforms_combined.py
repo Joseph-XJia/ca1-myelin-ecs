@@ -42,7 +42,7 @@ def main():
             raise ValueError(f"Incomplete set of paired {label} traces")
         ax_pre = fig.add_subplot(gs[0, col])
         ax_post = fig.add_subplot(gs[1, col], sharex=ax_pre)
-        style = {"minus": ("#7F8C8D", f"L{lo}"), "plus": (color, f"L{hi}")}
+        style = {"minus": ("#7F8C8D", f"{lo}"), "plus": (color, f"{hi}")}
         for ax, a_minus, a_plus in ((ax_pre, pre_minus, pre_plus), (ax_post, post_minus, post_plus)):
             for arr, key in ((a_minus, "minus"), (a_plus, "plus")):
                 c, lab = style[key]
@@ -63,7 +63,8 @@ def main():
         ax_post.yaxis.set_major_locator(MaxNLocator(nbins=3, integer=True))
         plt.setp(ax_pre.get_xticklabels(), visible=False)
         leg = ax_pre.legend(loc="upper right", fontsize=7, frameon=True, edgecolor="black", framealpha=0.9, facecolor="white",
-                            handlelength=0.9, borderpad=0.25, labelspacing=0.2, handletextpad=0.35)
+                            handlelength=0.9, borderpad=0.25, labelspacing=0.2, handletextpad=0.35,
+                            title="Wraps", title_fontproperties={"size": 7, "weight": "bold"})
         for text in leg.get_texts():
             text.set_fontweight("bold")
         ax_pre.set_title(f"{label} ({psp})", fontsize=7, fontweight="bold")

@@ -1,0 +1,28 @@
+{
+  "stratum_radiatum": {
+    "myelin_layers_low": 2,
+    "myelin_layers_high_pyramidal": 16,
+    "myelin_layers_high_interneuron": 8,
+    "porosity_bare": 0.500425125,
+    "porosity_myelin": 0.21749212500000004,
+    "ecs_fraction_bare": 0.500425125,
+    "ecs_volume_factor": 2.300888480444981,
+    "current_layer": "stratum_radiatum",
+    "timestamp": "20261226_222949",
+    "regenerated_from": "pack_fine_processes.py",
+    "packing_version": "periodic-x-v2",
+    "section1_sim_index": 7,
+    "mech1_endpoint": "MY_minus",
+    "mech1_pair_repeat_index": 6,
+    "mech1_pair_sim_indices": [
+      7
+    ],
+    "mech1_partner_sim_index": null,
+    "mech1_v_MY_plus": 0.993089927120827,
+    "mech1_v_MY_minus": 2.284989173358257,
+    "mech1_ref_myelin_porosity": 0.21900546875,
+    "mech1_assignment_rule": "independent_porosity_normalized_v2",
+    "geometry": "dense_gap20nm",
+    "source_geometry": "Simulation_7_stratum_radiatum"
+  }
+}

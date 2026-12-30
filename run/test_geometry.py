@@ -109,12 +109,16 @@ def first_branch_arc(tree: si.SwcTree) -> float:
 
 def main() -> int:
     files = sorted(set(
-        glob.glob(os.path.join(ROOT, "Section_5", "neuron_morphologies", "*", "*.swc"))
+        glob.glob(os.path.join(ROOT, "Section_4", "neuron_morphologies", "*", "*.swc"))
         + glob.glob(os.path.join(ROOT, "Section_3", "neuron_morphologies", "*", "*.swc"))
         + glob.glob(os.path.join(ROOT, "Section_6", "neuron_morphologies", "*", "*.swc"))
     ))
+    from revcore.protocol import morphology_paths, verify_swc
+    for section in (3, 4, 6):
+        morphology_paths(section)
     seen = {}
     for f in files:  # identical files appear in several section folders
+        verify_swc(f)
         seen.setdefault(os.path.basename(f), f)
     report = {}
     worst = 0.0

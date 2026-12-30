@@ -18,7 +18,7 @@ import copy
 import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
 import scipy.io
-from scipy.signal import filtfilt, butter, find_peaks, welch, convolve
+from scipy.signal import filtfilt, butter, convolve
 from scipy.ndimage import gaussian_filter
 from neuron import h
 from matplotlib.gridspec import GridSpec
@@ -63,6 +63,7 @@ if _SECTION1_DIR_FOR_ECS not in sys.path:
 _REPO_ROOT_FOR_REV = _REPO_ROOT
 if _REPO_ROOT_FOR_REV not in sys.path:
     sys.path.insert(0, _REPO_ROOT_FOR_REV)
+from revcore import protocol as _protocol
 from revcore import flags as _rev_flags          # noqa: E402
 from revcore import swc_import as _rev_swc       # noqa: E402
 from revcore import axon_chain as _rev_chain     # noqa: E402
@@ -1730,6 +1731,7 @@ def _rev_create_neuron_from_swc(swc_data, cell_name, pos=None, cell_type=None):
     key = os.path.normpath(os.path.abspath(path))
     tree = _REV_TREE_CACHE.get(key)
     if tree is None:
+        _protocol.verify_swc(path, cell_type)
         tree = _rev_swc.read_swc(path)
         _REV_TREE_CACHE[key] = tree
 
@@ -1886,87 +1888,9 @@ def get_section_name(section_type):
 
 
 def load_morphology_files():
-    """Load multiple morphology files and create morphology library.
-
-    Returns:
-        tuple: (morphology_data, morphology_paths) — same keys; paths[i] matches data[i] per cell type.
-    """
-    morphology_data = {
-        'pyramidal': [],    # Pyramidal cell morphology library
-        'interneuron': [],  # Interneuron morphology library
-        'astrocyte': [],    # Astrocyte morphology library
-        'oligodendrocyte': [], # Oligodendrocyte morphology library
-        'microglia': []     # Microglia morphology library
-    }
-    morphology_paths = {k: [] for k in morphology_data}
-
-    try:
-        # Pyramidal cell morphology (choose 1 of 4)
-        pyramidal_files = ['c10261.CNG.swc', 'c11471.CNG.swc', 'c20465.CNG.swc']
-        for file in pyramidal_files:
-            try:
-                file_path = _section6_morph_path('pyramidal_neuron', file)
-                morphology_data['pyramidal'].append(read_swc_file(file_path))
-                morphology_paths['pyramidal'].append(os.path.normpath(os.path.abspath(file_path)))
-                print(f"Successfully loaded pyramidal morphology: {file_path}")
-            except Exception as e:
-                print(f"Error loading pyramidal morphology {file_path}: {e}")
-                
-        interneuron_files = ['TF35-Axo-axonic-cell.CNG.swc']
-        for file in interneuron_files:
-            try:
-                file_path = _section6_morph_path('interneuron', file)
-                morphology_data['interneuron'].append(read_swc_file(file_path))
-                morphology_paths['interneuron'].append(os.path.normpath(os.path.abspath(file_path)))
-                print(f"Successfully loaded interneuron morphology: {file_path}")
-            except Exception as e:
-                print(f"Error loading interneuron morphology {file_path}: {e}")
-                
-        # Astrocyte morphology (choose 1 of 3)
-        astrocyte_files = ['GW-PE-168-Cell-1.CNG.swc', 'GW-PE-168-Cell-2.CNG.swc', 'GW-PE-170-Cell-2.CNG.swc']
-        for file in astrocyte_files:
-            try:
-                file_path = _section6_morph_path('astrocyte', file)
-                morphology_data['astrocyte'].append(read_swc_file(file_path))
-                morphology_paths['astrocyte'].append(os.path.normpath(os.path.abspath(file_path)))
-                print(f"Successfully loaded astrocyte morphology: {file_path}")
-            except Exception as e:
-                print(f"Error loading astrocyte morphology {file_path}: {e}")
-                
-        # Oligodendrocyte morphology (choose 1 of 3)
-        oligodendrocyte_files = ['OPC1_042012c_with-scale.CNG.swc', 'OPC2_041612b_with-scale.CNG.swc', 'OPC3_053012c_withscale.CNG.swc']
-        for file in oligodendrocyte_files:
-            try:
-                file_path = _section6_morph_path('oligodendrocyte', file)
-                morphology_data['oligodendrocyte'].append(read_swc_file(file_path))
-                morphology_paths['oligodendrocyte'].append(os.path.normpath(os.path.abspath(file_path)))
-                print(f"Successfully loaded oligodendrocyte morphology: {file_path}")
-            except Exception as e:
-                print(f"Error loading oligodendrocyte morphology {file_path}: {e}")
-        
-        # Microglia morphology files (choose 1 of 5)
-        microglia_files = ['7_83.CNG.swc', '11_92.CNG.swc', '3-4_6.CNG.swc', '14-4_4.CNG.swc', '9-4_4.CNG.swc']
-        for file in microglia_files:
-            try:
-                file_path = _section6_morph_path('microglia', file)
-                morphology_data['microglia'].append(read_swc_file(file_path))
-                morphology_paths['microglia'].append(os.path.normpath(os.path.abspath(file_path)))
-                print(f"Successfully loaded microglia morphology: {file_path}")
-            except Exception as e:
-                print(f"Error loading microglia morphology {file_path}: {e}")
-        
-        # Verify that at least one morphology file is loaded for each cell type
-        for cell_type, morphologies in morphology_data.items():
-            if not morphologies:
-                print(f"Warning: No morphology files loaded for {cell_type}!")
-            else:
-                print(f"Loaded {len(morphologies)} morphology files for {cell_type}")
-                
-    except Exception as e:
-        print(f"Error in morphology library creation: {e}")
-        traceback.print_exc()
-
-    return morphology_data, morphology_paths
+    """Keep both arrays in identical order; no fallback if a reconstruction is missing."""
+    paths = _protocol.morphology_paths(6)
+    return {ct: [read_swc_file(p) for p in group] for ct, group in paths.items()}, paths
 
 
 def layers_to_quandt_davis_myelin_index(num_layers, cell_type='pyramidal'):
@@ -3587,13 +3511,12 @@ NETCON_DISABLE_THRESHOLD_MV = 200.0
 
 SECTION6_DYNAMIC_MECH1_DURING_SIM = True
 
-SECTION6_NETCON_HYSTERESIS_MV = float(os.environ.get("SECTION6_NETCON_HYSTERESIS_MV_OVERRIDE", "15.0"))
+SECTION6_NETCON_HYSTERESIS_MV = float(os.environ.get("SECTION6_NETCON_HYSTERESIS_MV_OVERRIDE", _protocol.HYSTERESIS_MV))
 
 SECTION6_NETCON_REFRAC_MS = float(os.environ.get("SECTION6_NETCON_REFRAC_MS_OVERRIDE", "2.0"))
-# Revision (NIMG_REV_NET_RELEASE_THRESHOLD_MV; unset = -20 mV as copied): release threshold at the last axonal node, also the
-# threshold of the distal-axon output spikes of pyramidal cells
-_rev_net_rt = _rev_flags.net_release_threshold()
-SECTION6_NETCON_RELEASE_THRESHOLD_MV = -20.0 if _rev_net_rt is None else float(_rev_net_rt)
+SECTION6_NETCON_RELEASE_THRESHOLD_MV = _rev_flags.net_release_threshold()
+_event_meta = _protocol.event_metadata(SECTION6_NETCON_RELEASE_THRESHOLD_MV, SECTION6_NETCON_HYSTERESIS_MV)
+_event_meta['hard_refractory_ms'] = SECTION6_NETCON_REFRAC_MS
 
 SECTION6_WEIGHT_DISTANCE_SCALE_UM = float(os.environ.get("SECTION6_WEIGHT_DISTANCE_SCALE_UM_OVERRIDE", "300.0"))
 _SECTION6_REFRAC_MECH_LOADED = False
@@ -3610,8 +3533,8 @@ def _ensure_refracdetect_mechanism():
     import glob
     _mod_dir = os.path.join(_REPO_ROOT, "mod")
     candidates = [
-        os.path.join(_mod_dir, "x86_64", "special"),
         os.path.join(_mod_dir, "x86_64", "libnrnmech.so"),
+        os.path.join(_mod_dir, "x86_64", ".libs", "libnrnmech.so"),
     ]
     candidates += sorted(glob.glob(os.path.join(_mod_dir, "x86_64", "*.nrnmech.dll")))
     candidates += [os.path.join(_mod_dir, "nrnmech.dll")]
@@ -3629,10 +3552,14 @@ def _ensure_refracdetect_mechanism():
                     return
             except Exception as e:
                 print(f"[RefracDetect] failed to load {cand}: {e}")
-    logging.warning(
-        "RefracDetect mechanism not found/loaded -- NetCon will fall back to "
-        "bare voltage-threshold (pre-fix behaviour, no hysteresis)."
-    )
+    raise RuntimeError("RefracDetect is required: compile mod/RefracDetect.mod before running the network")
+
+
+def _terminal_node(axon):
+    sections = getattr(axon, "all_axon_sections", None)
+    if not sections or not (hasattr(sections[-1](0.5), "hh") or _rev_ca1.is_converted(sections[-1])):
+        raise RuntimeError("No active terminal node. Refusing somatic or internodal fallback")
+    return sections[-1]
 
 
 def _mech1_ecs_conc_norm(concentration_factor, max_volume_factor):
@@ -5362,7 +5289,7 @@ def create_neural_network(num_neurons=300):
 
             # Add recording
             if not attach_v_trace(soma):
-                print(f"Warning: Failed to attach voltage recording to neuron {i}")
+                raise RuntimeError(f"Failed to record cell {i}")
 
             if (
                 ENABLE_REFINED_LFP_IMEM
@@ -5389,34 +5316,14 @@ def create_neural_network(num_neurons=300):
                 # Use modified add_myelin function, passing morphology
                 axon = add_myelin(soma, cell_type, myelin_manager, is_tracked=is_tracked,
                                   morphology_sections=all_sections)
-                if axon:
-                    axons.append(axon)
-                    if cell_type == 'pyramidal':
-                        try:
-                            _ax_secs = (getattr(axon, 'all_axon_sections', None)
-                                        or getattr(axon, 'sections', None) or [])
-                            if _ax_secs:
-                                _tip = _ax_secs[-1]
-                                _axv = h.Vector(); _rev_rec(_axv, _tip(0.5)._ref_v)
-                                _axt = h.Vector(); _rev_rec(_axt, h._ref_t)
-                                NEURON_AXON_VTRACES[id(soma)] = {'vec': _axv, 't': _axt}
-                        except Exception:
-                            pass
+                _tip = _terminal_node(axon)
+                axons.append(axon)
+                if cell_type == 'pyramidal':
+                    _axv = h.Vector(); _rev_rec(_axv, _tip(0.5)._ref_v)
+                    _axt = h.Vector(); _rev_rec(_axt, h._ref_t)
+                    NEURON_AXON_VTRACES[id(soma)] = {'vec': _axv, 't': _axt}
                 
-                # Apply dynamic resting potential based on myelin layers (aligned with Section_3/5)
-                # CRITICAL: Always set resting potential, even if axon is None or has no layers
-                # This ensures neurons start with correct membrane potential before simulation begins
-                if axon is not None and hasattr(axon, 'layers'):
-                    myelin_layers = axon.layers
-                else:
-                    # If no axon or no layers, get initial myelin layers from myelin_manager
-                    initial_data = myelin_manager.calculate_myelin_parameters(0, cell_type=cell_type, is_tracked_neuron=False)
-                    # Section_6 MyelinDynamics returns (thickness, num_layers, g_ratio, adjusted_index);
-                    # Section_5-style dict is not used here.
-                    if isinstance(initial_data, dict):
-                        myelin_layers = initial_data.get('num_layers', 16 if cell_type == 'pyramidal' else 8)
-                    else:
-                        myelin_layers = initial_data[1]
+                myelin_layers = int(axon.num_layers)
                 
                 base_v_rest = params.get('el', -60.0)  # Get base resting potential from params
                 v_rest = calculate_dynamic_resting_potential(
@@ -5498,8 +5405,7 @@ def create_neural_network(num_neurons=300):
                       f"(rate={SCHAFFER_ECS_RATE_HZ}Hz, w={SCHAFFER_ECS_WEIGHT}, "
                       f"syn/pyr={SCHAFFER_ECS_SYN_PER_PYR})")
             except Exception as e:
-                print(f"[WARNING] install_schaffer_ecs_drive failed: {type(e).__name__}: {e}")
-                globals()['_SCHAFFER_ECS_DRIVE'] = None
+                raise RuntimeError("Schaffer drive installation failed") from e
 
         print("\nNetwork creation completed:")
         print(f"- Created {len(neurons)} neurons")
@@ -5518,7 +5424,7 @@ def create_neural_network(num_neurons=300):
                   f"sections={_s['n_sections']} segments={_s['n_segments']} "
                   f"connections={_s['connection_counts']} structure_sha1={_s['structure_sha1'][:12]}")
         except Exception as _e:
-            print(f"[REV] network summary failed: {type(_e).__name__}: {_e}")
+            raise RuntimeError("Cell identity or structure audit failed") from _e
 
         return neurons, axons, positions, cell_types, myelin_manager, stim_manager, connections
 
@@ -5550,6 +5456,8 @@ def _rev_network_summary(neurons, positions, cell_types, connections):
         n_seg += ns
         seg_by_type[cell_types[i]] = seg_by_type.get(cell_types[i], 0) + ns
         morph.append(os.path.basename(rec.morph_file) if (rec is not None and rec.morph_file) else '')
+        if morph[-1] not in _protocol.NETWORK[cell_types[i]]:
+            raise RuntimeError(f"Unexpected morphology {morph[-1]} for cell {i} ({cell_types[i]})")
         if rec is not None and rec.chain_info:
             chain_pairs.setdefault(cell_types[i], []).append(int(rec.chain_info['n_pairs']))
     conn_counts = {}
@@ -5575,6 +5483,8 @@ def _rev_network_summary(neurons, positions, cell_types, connections):
         n_cells=len(neurons), cell_type_counts=counts, n_sections=int(n_sec), n_segments=int(n_seg),
         segments_by_cell_type=seg_by_type, connection_counts=conn_counts, n_connections=len(connections),
         morphology_counts={m: morph.count(m) for m in sorted(set(morph)) if m},
+        morphologies_by_cell=morph,
+        cell_types_by_cell=list(cell_types),
         chain_internodes_mean={k: float(np.mean(v)) for k, v in chain_pairs.items()},
         structure_sha1=hsh.hexdigest(), weights_delays_sha1=w_hex,
     )
@@ -5675,17 +5585,9 @@ class SynapticConnection:
         
         pre_type = self.pre_cell_type
         
-        # Get myelin layers for dynamic reversal potential calculation
-        myelin_layers = None
-        if self.pre_axon is not None and hasattr(self.pre_axon, 'layers'):
-            myelin_layers = self.pre_axon.layers
-        elif self.myelin_manager is not None:
-            # Get current myelin parameters from myelin_manager
-            myelin_data = self.myelin_manager.calculate_myelin_parameters(0, cell_type=pre_type)
-            if isinstance(myelin_data, dict):
-                myelin_layers = myelin_data.get('num_layers', None)
-            else:
-                myelin_layers = myelin_data[1]
+        # A recurrent synapse belongs to one specific presynaptic axon.
+        # Calling the trajectory here would redraw its state for every target.
+        myelin_layers = int(self.pre_axon.num_layers)
         
         # Calculate base reversal potential based on pre-synaptic neuron type (aligned with Section_3/5)
         # Section_3/5 use pre_type to determine base_e_rev: pyramidal = -20 mV, interneuron = -80 mV
@@ -5728,96 +5630,13 @@ class SynapticConnection:
             self.syn.tau2 = 35.0
             self.syn.e = e_rev
 
-        pre_section = self.pre.soma if hasattr(self.pre, 'soma') else self.pre
-        pre_loc = 0.5
-        netcon_threshold = -55.0
-        axon_secs = []
-        if self.pre_axon is not None and hasattr(self.pre_axon, 'all_axon_sections'):
-            axon_secs = [sec for sec in self.pre_axon.all_axon_sections if sec is not None]
-        elif hasattr(self.pre, 'axon'):
-            try:
-                if isinstance(self.pre.axon, list):
-                    axon_secs = self.pre.axon
-                else:
-                    try:
-                        axon_secs = list(self.pre.axon)
-                    except TypeError:
-                        axon_secs = [self.pre.axon]
-            except Exception:
-                axon_secs = []
-
-        if axon_secs:
-            try:
-                node_idx = []
-                for i, sec in enumerate(axon_secs):
-                    try:
-                        sec.push()
-                        if hasattr(sec(0.5), 'hh') or _rev_ca1.is_converted(sec):  # Revision: CA1 nodes (nax) too
-                            node_idx.append(i)
-                        h.pop_section()
-                    except Exception:
-                        try:
-                            h.pop_section()
-                        except Exception:
-                            pass
-                if node_idx:
-                    src_idx = max(node_idx)
-                    pre_section = axon_secs[src_idx]
-                    pre_loc = 0.5
-                    netcon_threshold = SECTION6_NETCON_RELEASE_THRESHOLD_MV
-                else:
-                    found_hh = False
-                    for back_idx in range(len(axon_secs) - 1, -1, -1):
-                        sec = axon_secs[back_idx]
-                        try:
-                            sec.push()
-                            has_hh = hasattr(sec(0.5), 'hh') or _rev_ca1.is_converted(sec)
-                            h.pop_section()
-                        except Exception:
-                            try:
-                                h.pop_section()
-                            except Exception:
-                                has_hh = False
-                        if has_hh:
-                            pre_section = sec
-                            pre_loc = 0.5
-                            netcon_threshold = SECTION6_NETCON_RELEASE_THRESHOLD_MV
-                            found_hh = True
-                            break
-                    if not found_hh:
-                        if NETCON_ALLOW_SOMA_FALLBACK:
-                            logging.warning(
-                                "SynapticConnection: no axon HH — using soma NetCon source (fallback enabled)"
-                            )
-                        else:
-                            netcon_threshold = float(NETCON_DISABLE_THRESHOLD_MV)
-                            logging.warning(
-                                "SynapticConnection: no axon HH — NetCon disabled "
-                                "(NETCON_ALLOW_SOMA_FALLBACK=False)"
-                            )
-            except Exception as e:
-                if NETCON_ALLOW_SOMA_FALLBACK:
-                    logging.warning(f"SynapticConnection: NetCon fallback soma: {e}")
-                else:
-                    netcon_threshold = float(NETCON_DISABLE_THRESHOLD_MV)
-                    logging.warning(f"SynapticConnection: NetCon disabled: {e}")
-        elif not NETCON_ALLOW_SOMA_FALLBACK:
-            netcon_threshold = float(NETCON_DISABLE_THRESHOLD_MV)
-            logging.warning(
-                "SynapticConnection: no axon sections — NetCon disabled (NETCON_ALLOW_SOMA_FALLBACK=False)"
-            )
-
+        terminal = _terminal_node(self.pre_axon)
         _ensure_refracdetect_mechanism()
-        if hasattr(h, "RefracDetect"):
-            self._spike_detector = h.RefracDetect(pre_section(pre_loc))
-            self._spike_detector.thresh = netcon_threshold
-            self._spike_detector.hyst = SECTION6_NETCON_HYSTERESIS_MV
-            self._spike_detector.refrac = SECTION6_NETCON_REFRAC_MS
-            self.netcon = h.NetCon(self._spike_detector, self.syn)
-        else:
-            self._spike_detector = None
-            self.netcon = h.NetCon(pre_section(pre_loc)._ref_v, self.syn, sec=pre_section)
-            self.netcon.threshold = netcon_threshold
+        self._spike_detector = h.RefracDetect(terminal(0.5))
+        self._spike_detector.thresh = SECTION6_NETCON_RELEASE_THRESHOLD_MV
+        self._spike_detector.hyst = SECTION6_NETCON_HYSTERESIS_MV
+        self._spike_detector.refrac = SECTION6_NETCON_REFRAC_MS
+        self.netcon = h.NetCon(self._spike_detector, self.syn)
         self.netcon.weight[0] = w_eff * _recurrent_scale(self.pre_cell_type, self.post_cell_type)
         self.netcon.delay = self.delay
 
@@ -5825,18 +5644,7 @@ class SynapticConnection:
         if self.netcon is None or self.syn is None:
             return
         pre_type = self.pre_cell_type
-        myelin_layers = None
-        if self.pre_axon is not None and hasattr(self.pre_axon, 'layers'):
-            myelin_layers = int(self.pre_axon.layers)
-        elif self.myelin_manager is not None and time_point is not None:
-            myelin_data = self.myelin_manager.calculate_myelin_parameters(
-                time_point, cell_type=pre_type, is_tracked_neuron=False)
-            if isinstance(myelin_data, dict):
-                myelin_layers = myelin_data.get('num_layers')
-            else:
-                myelin_layers = myelin_data[1]
-        if myelin_layers is None:
-            return
+        myelin_layers = int(self.pre_axon.num_layers)
         if pre_type == 'pyramidal':
             base_e_rev = 0.0
         else:
@@ -5853,22 +5661,19 @@ class SynapticConnection:
         )
         self.syn.e = e_rev
         w_scale = _mech1_presynaptic_weight_factor(float(myelin_layers), pre_type)
-        try:
-            self.netcon.weight[0] = float(self.weight) * w_scale * _recurrent_scale(self.pre_cell_type, self.post_cell_type)
-        except Exception:
-            pass
+        self.netcon.weight[0] = float(self.weight) * w_scale * _recurrent_scale(self.pre_cell_type, self.post_cell_type)
 
 
 def _section6_soma_id_to_axon(neurons, cell_types, axons):
+    cells = [(s, ct) for s, ct in zip(neurons, cell_types) if ct in _protocol.FULL_WRAPS]
+    if len(neurons) != len(cell_types) or len(cells) != len(axons):
+        raise ValueError("Axon/cell count mismatch")
     out = {}
-    ax_it = iter(axons or [])
-    for soma, ct in zip(neurons, cell_types):
-        if ct not in ('pyramidal', 'interneuron'):
-            continue
-        try:
-            out[id(soma)] = next(ax_it)
-        except StopIteration:
-            break
+    for (soma, ct), axon in zip(cells, axons):
+        rec = _rev_registry.get(soma)
+        if axon.cell_type != ct or rec is None or rec.chain[-1] != _terminal_node(axon):
+            raise ValueError("Incorrect soma to axon assignment")
+        out[id(soma)] = axon
     return out
 
 
@@ -5878,33 +5683,15 @@ def update_section6_mech1_network_state(connections, neurons, cell_types, axons,
     soma_to_axon = _section6_soma_id_to_axon(neurons, cell_types, axons)
     cell_params_state = CELL_PARAMETERS.get(SIMULATION_STATE, CELL_PARAMETERS.get('csds', {}))
     for conn in connections:
-        try:
-            conn.update_mech1_synaptic_params(time_point)
-        except Exception as e:
-            logging.debug(f"update_mech1_synaptic_params: {type(e).__name__}: {e}")
+        conn.update_mech1_synaptic_params(time_point)
     for i, soma in enumerate(neurons):
         ct = cell_types[i]
         if ct not in ('pyramidal', 'interneuron'):
             continue
-        ax = soma_to_axon.get(id(soma))
-        if ax is not None and hasattr(ax, 'layers'):
-            ml = ax.layers
-        elif myelin_manager is not None:
-            md = myelin_manager.calculate_myelin_parameters(time_point, cell_type=ct, is_tracked_neuron=False)
-            if isinstance(md, dict):
-                ml = md.get('num_layers', 16 if ct == 'pyramidal' else 8)
-            else:
-                ml = md[1]
-        else:
-            continue
-        try:
-            # Revision (log only): wrap count used for the resting potential and the initial
-            # segment of cell i at this update.  It is a separate draw from the phase
-            # distribution, not the wrap count of the cell's own axon (``ax.layers`` does not
-            # exist; the axon object stores ``num_layers``).
-            _REV_STATE.setdefault('_mech1_layers_now', {})[int(i)] = int(ml)
-        except Exception:
-            pass
+        ml = int(soma_to_axon[id(soma)].num_layers)
+        if not 2 <= ml <= _protocol.FULL_WRAPS[ct]:
+            raise ValueError(f"Invalid wrap count for {ct}: {ml}")
+        _REV_STATE.setdefault('_mech1_layers_now', {})[int(i)] = ml
         base_el = SECTION6_MECH1_BASE_EL.get(id(soma))
         if base_el is None:
             base_el = float(cell_params_state.get(ct, {}).get('el', -60.0))
@@ -5918,13 +5705,13 @@ def update_section6_mech1_network_state(connections, neurons, cell_types, axons,
             )
             apply_resting_potential_to_cell(soma, v_rest, ct)
         except Exception as e:
-            logging.debug(f"update_section6_mech1 resting: {type(e).__name__}: {e}")
+            raise RuntimeError(f"Resting potential update failed at {time_point} ms for {i}") from e
         secs = SECTION6_CELL_SECTIONS.get(id(soma), [])
         if secs:
             try:
                 _apply_s3_ais_to_sections(secs, ct, ml, myelin_manager=myelin_manager)
             except Exception as e:
-                logging.debug(f"update_section6 AIS: {type(e).__name__}: {e}")
+                raise RuntimeError(f"AIS update failed at {time_point} ms for {i}") from e
 
 
 # ============================================================================
@@ -5955,14 +5742,13 @@ def _schaffer_sr_sites_for_soma(soma):
 
 
 def _schaffer_current_layers(myelin_manager, time_point):
-    try:
-        md = myelin_manager.calculate_myelin_parameters(
-            time_point, cell_type='pyramidal', is_tracked_neuron=False)
-        if isinstance(md, dict):
-            return int(md.get('num_layers', 16))
-        return int(md[1])
-    except Exception:
-        return 16
+    # External Schaffer drive has its own population-level draw.
+    md = myelin_manager.calculate_myelin_parameters(
+        time_point, cell_type='pyramidal', is_tracked_neuron=False)
+    layers = int(md[1])
+    if not 2 <= layers <= _protocol.FULL_WRAPS["pyramidal"]:
+        raise ValueError(f"Invalid Schaffer state at {time_point}: {layers}")
+    return layers
 
 
 def install_schaffer_ecs_drive(neurons, cell_types, myelin_manager):
@@ -5972,7 +5758,9 @@ def install_schaffer_ecs_drive(neurons, cell_types, myelin_manager):
     interval = 1000.0 / max(float(SCHAFFER_ECS_RATE_HZ), 1e-6)
     total_time = float(SIMULATION_PARAMS.get('total_time', 2000.0))
     number = int(SCHAFFER_ECS_RATE_HZ * total_time / 1000.0 * 3 + 50)
-    n_per = max(1, int(SCHAFFER_ECS_SYN_PER_PYR))
+    n_per = int(SCHAFFER_ECS_SYN_PER_PYR)
+    if not 1 <= n_per <= 6:
+        raise ValueError(f"Invalid number of Schaffer sites: {n_per}")
 
     layers0 = _schaffer_current_layers(myelin_manager, 0.0)
     wfac0 = _mech1_presynaptic_weight_factor(float(layers0), 'pyramidal')
@@ -5989,10 +5777,15 @@ def install_schaffer_ecs_drive(neurons, cell_types, myelin_manager):
     for soma, ct in targets:
         wscale = int_scale if ct == 'interneuron' else 1.0
         sites = _schaffer_sr_sites_for_soma(soma)
-        if len(sites) >= n_per:
-            chosen = rng.sample(sites, n_per)
+        # Draw the same six candidate sites in every arm. The deletion
+        # control drops the final sites on pyramidal cells only; draws for
+        # downstream fibres, interneuron targets and input streams stay paired.
+        if len(sites) >= 6:
+            chosen = rng.sample(sites, 6)
         else:
-            chosen = [rng.choice(sites) for _ in range(n_per)]
+            chosen = [rng.choice(sites) for _ in range(6)]
+        if ct == 'pyramidal':
+            chosen = chosen[:n_per]
 
         ns = h.NetStim()
         ns.interval = interval
@@ -6005,8 +5798,8 @@ def install_schaffer_ecs_drive(neurons, cell_types, myelin_manager):
             rstream.negexp(1)
             ns.noiseFromRandom(rstream)
             drive['randoms'].append(rstream)
-        except Exception:
-            pass
+        except Exception as exc:
+            raise RuntimeError(f"Schaffer random stream failed for fibre {fiber_idx}") from exc
         drive['netstims'].append(ns)
 
         for sec, loc in chosen:
@@ -6018,8 +5811,8 @@ def install_schaffer_ecs_drive(neurons, cell_types, myelin_manager):
                     myelin_layers=int(layers0), base_e_rev=float(SCHAFFER_ECS_BASE_E_REV),
                     pre_type='pyramidal', post_cell=soma, syn_section=sec, syn_location=loc,
                     repeat_index=rep)
-            except Exception:
-                e_rev = float(SCHAFFER_ECS_BASE_E_REV)
+            except Exception as exc:
+                raise RuntimeError("Schaffer reversal initialisation failed") from exc
             syn.e = e_rev
             nc = h.NetCon(ns, syn)
             nc.weight[0] = float(SCHAFFER_ECS_WEIGHT) * wfac0 * wscale
@@ -6029,6 +5822,9 @@ def install_schaffer_ecs_drive(neurons, cell_types, myelin_manager):
             drive['sites'].append((syn, nc, soma, sec, loc))
             drive['wscale'].append(wscale)
         fiber_idx += 1
+    expected = drive['n_fibres']['pyramidal'] * n_per + drive['n_fibres']['interneuron'] * 6
+    if not expected or len(drive['sites']) != expected:
+        raise RuntimeError("Unexpected Schaffer site count")
     return drive
 
 
@@ -6051,8 +5847,8 @@ def update_schaffer_ecs_drive(myelin_manager, time_point):
                 pre_type='pyramidal', post_cell=soma, syn_section=sec, syn_location=loc,
                 repeat_index=rep)
             nc.weight[0] = w_base * wfac * wscale
-        except Exception:
-            pass
+        except Exception as exc:
+            raise RuntimeError(f"Schaffer update failed at {time_point} ms") from exc
 
 
 def _corr_and_lag(idx_ts, fr_ts, step_ms, max_lag_ms=400.0):
@@ -6099,10 +5895,8 @@ def _export_sim_spike_trains_mat(data_dir, per_cell, src_used, total_time_ms, st
         'n_interneuron': int(len(per_cell.get('interneuron', []))),
         'total_time_ms': float(total_time_ms),
         'state': str(state_tag),
-        'detection_note': (
-            'pyramidal: axon distal -20mV if recorded else soma -20mV; '
-            'interneuron: soma -20mV; same as fr_vs_myelin_index plots'
-        ),
+        **_event_meta,
+        'detection_note': 'Pyramidal: terminal node. Interneuron: soma. Upward crossing; no soma fallback.',
         'source_used_pyramidal': '+'.join(sorted(src_used.get('pyramidal', set()))) or 'soma',
         'source_used_interneuron': '+'.join(sorted(src_used.get('interneuron', set()))) or 'soma',
     }
@@ -6116,58 +5910,24 @@ def _export_sim_spike_trains_mat(data_dir, per_cell, src_used, total_time_ms, st
 
 
 def compute_fr_index_phase_analysis(neurons, cell_types, myelin_manager, total_time,
-                                    win_ms=100.0, step_ms=20.0, thr_mV=-20.0, out_dir=None,
-                                    prefer_axon=True, axon_thr_mV=-20.0):
-    use_axon = bool(prefer_axon) and len(NEURON_AXON_VTRACES) > 0
-
-    per_cell = {'pyramidal': [], 'interneuron': []}
-    src_used = {'pyramidal': set(), 'interneuron': set()}
-    t_ref = None
-    for soma, ct in zip(neurons, cell_types):
-        if ct not in per_cell:
-            continue
-        rec = None
-        this_thr = thr_mV
-        src = 'soma'
-        if ct == 'pyramidal' and use_axon:
-            rec = NEURON_AXON_VTRACES.get(id(soma))
-            if rec:
-                this_thr = axon_thr_mV
-                src = 'axon'
-        if not rec:
-            rec = NEURON_VTRACES.get(id(soma))
-            this_thr = thr_mV
-            src = 'soma'
-        if not rec:
-            continue
-        v = _neuron_recording_to_numpy(rec.get('vec'))
-        tt = _neuron_recording_to_numpy(rec.get('t'))
-        if v.size < 2 or tt.size != v.size:
-            continue
-        if t_ref is None or tt.size > t_ref.size:
-            t_ref = tt
-        aps = np.asarray(
-            _detect_ap_times_ms(tt, v, threshold_mV=this_thr, hysteresis_mV=SECTION6_NETCON_HYSTERESIS_MV,
-                                 hard_refrac_ms=SECTION6_NETCON_REFRAC_MS),
-            dtype=float,
-        )
-        per_cell[ct].append(aps)
-        src_used[ct].add(src)
-
+                                    win_ms=100.0, step_ms=20.0, out_dir=None, precomputed_spikes=None):
+    per_cell = precomputed_spikes if precomputed_spikes is not None else _build_spikes_by_type(neurons, cell_types)
+    src_used = {'pyramidal': {'axon'}, 'interneuron': {'soma'}}
     n_pyr = len(per_cell['pyramidal'])
     n_int = len(per_cell['interneuron'])
-    if (n_pyr + n_int) == 0 or t_ref is None or len(t_ref) == 0:
+    if (n_pyr + n_int) == 0:
         print("[FR-index] 无可用电压记录，跳过 FR(t)~index(t) 分析")
         return None
 
-    total = float(total_time) if total_time else float(t_ref[-1])
+    total = float(total_time)
     if out_dir is None:
         out_dir = os.path.join(CURRENT_RUN_DIR, "figures", "visualizations")
     os.makedirs(out_dir, exist_ok=True)
     data_dir = os.path.join(CURRENT_RUN_DIR, "data")
     os.makedirs(data_dir, exist_ok=True)
 
-    _export_sim_spike_trains_mat(data_dir, per_cell, src_used, total, SIMULATION_STATE)
+    if not _export_sim_spike_trains_mat(data_dir, per_cell, src_used, total, SIMULATION_STATE):
+        raise RuntimeError("Required per-cell train export failed")
 
     centers = np.arange(win_ms / 2.0, total - win_ms / 2.0 + 1e-9, step_ms)
     if centers.size == 0:
@@ -6209,7 +5969,7 @@ def compute_fr_index_phase_analysis(neurons, cell_types, myelin_manager, total_t
 
         pearson, best_r, best_lag = _corr_and_lag(idx_ts, fr, step_ms)
 
-        def _pm(t0, t1):
+        def _pm(t0, t1, fr=fr):
             m = (centers >= t0) & (centers < t1)
             return float(np.mean(fr[m])) if np.any(m) else float('nan')
         fr_initial, fr_min, fr_final = _pm(0, p), _pm(2 * p, 3 * p), _pm(4 * p, total)
@@ -6291,20 +6051,13 @@ def _build_spikes_by_type(neurons, cell_types):
     for soma, ct in zip(neurons, cell_types):
         if ct not in spikes_by_type:
             continue
-        rec = None
-        thr = -20.0
-        if ct == 'pyramidal' and id(soma) in NEURON_AXON_VTRACES:
-            rec = NEURON_AXON_VTRACES.get(id(soma))
-            thr = SECTION6_NETCON_RELEASE_THRESHOLD_MV
-        if rec is None:
-            rec = NEURON_VTRACES.get(id(soma))
-            thr = -20.0
-        if not rec:
-            continue
-        v = _neuron_recording_to_numpy(rec.get('vec'))
-        tt = _neuron_recording_to_numpy(rec.get('t'))
-        if v.size < 2 or tt.size != v.size:
-            continue
+        distal = ct == 'pyramidal'
+        rec = (NEURON_AXON_VTRACES if distal else NEURON_VTRACES)[id(soma)]
+        thr = SECTION6_NETCON_RELEASE_THRESHOLD_MV if distal else _protocol.SOMA_MV
+        v = _neuron_recording_to_numpy(rec['vec'])
+        tt = _neuron_recording_to_numpy(rec['t'])
+        if v.size < 2 or tt.size != v.size or not np.isfinite(v).all():
+            raise RuntimeError(f"Invalid {ct} event recording")
         aps = _detect_ap_times_ms(tt, v, threshold_mV=thr, hysteresis_mV=SECTION6_NETCON_HYSTERESIS_MV,
                                    hard_refrac_ms=SECTION6_NETCON_REFRAC_MS)
         spikes_by_type[ct].append(np.asarray(aps, dtype=float))
@@ -6509,6 +6262,8 @@ def create_synaptic_connections(neurons, positions, cell_types, myelin_manager=N
                     print(f"Error creating connection {i}->{j}: {type(e).__name__}: {e}")
                     connection_failures += 1
     
+    if connection_failures:
+        raise RuntimeError(f"Refusing a partially connected network: {connection_failures} connection failures")
     print(f"Created {connection_count} connections, {connection_failures} failures")
     # Add more debugging information when creating connections
     if connection_count <= 10:  # Increase number of debugging connections
@@ -10250,7 +10005,7 @@ def find_available_morphologies(search_paths=None):
     
     # Define morphology files to search for
     morphology_files = {
-        'pyramidal': ['c10261.CNG.swc', 'c11471.CNG.swc', 'c20465.CNG.swc'],
+        'pyramidal': list(_protocol.PYRAMIDAL),
         'interneuron': ['BC2_1.CNG.swc', 'BC3_1.CNG.swc']
     }
     
@@ -11038,7 +10793,7 @@ def _neuron_recording_to_numpy(x):
         return np.array([], dtype=float)
 
 
-def _detect_ap_times_ms(t_ms, v_mV, threshold_mV=-20.0, refractory_ms=2.0,
+def _detect_ap_times_ms(t_ms, v_mV, threshold_mV=_protocol.SOMA_MV, refractory_ms=2.0,
                          hysteresis_mV=None, hard_refrac_ms=0.0):
     t_arr = np.asarray(t_ms, dtype=float)
     v_arr = np.asarray(v_mV, dtype=float)
@@ -11046,7 +10801,7 @@ def _detect_ap_times_ms(t_ms, v_mV, threshold_mV=-20.0, refractory_ms=2.0,
         return np.array([], dtype=float)
 
     if hysteresis_mV is None:
-        above = v_arr >= threshold_mV
+        above = v_arr > threshold_mV
         up_idx = np.where((~above[:-1]) & (above[1:]))[0] + 1
         if up_idx.size == 0:
             return np.array([], dtype=float)
@@ -11068,8 +10823,6 @@ def _detect_ap_times_ms(t_ms, v_mV, threshold_mV=-20.0, refractory_ms=2.0,
     below_rst = v_arr < reset_thr
     up_idx = np.where((~above_thr[:-1]) & above_thr[1:])[0] + 1
     down_idx = np.where((~below_rst[:-1]) & below_rst[1:])[0] + 1
-    if v_arr[0] > threshold_mV:
-        up_idx = np.concatenate(([0], up_idx))
     if v_arr[0] < reset_thr:
         down_idx = np.concatenate(([0], down_idx))
     if up_idx.size == 0:
@@ -11178,7 +10931,7 @@ def plot_ap_vs_lfp_detection_comparison(t_neuron, v_traces, t_lfp, lfp, myelin_m
                 ts = _detect_ap_times_ms(
                     tn,
                     va,
-                    threshold_mV=-20.0,
+                    threshold_mV=_protocol.SOMA_MV,
                     refractory_ms=SECTION6_SPIKE_DETECTION_MIN_ISI_MS,
                     hysteresis_mV=SECTION6_NETCON_HYSTERESIS_MV,
                     hard_refrac_ms=SECTION6_NETCON_REFRAC_MS,
@@ -11266,7 +11019,7 @@ def plot_ap_vs_lfp_detection_comparison(t_neuron, v_traces, t_lfp, lfp, myelin_m
         ax1.set_ylabel('Firing Rate (Hz)', **NATURE_STYLE['axis_label'])
         ax1.set_title('AP vs LFP Detection: Phase-wise Firing Rate', **NATURE_STYLE['subtitle'])
         ax1.grid(True, axis='y', **NATURE_STYLE['grid_line'])
-        ax1.legend(loc='upper right', **NATURE_STYLE['legend'])
+        ax1.legend(**{**NATURE_STYLE['legend'], 'loc': 'upper right'})
         ax1.text(0.01, 0.95, f"n_neurons={n_neurons_used}, n_channels={n_channels}", transform=ax1.transAxes,
                  va='top', **NATURE_STYLE['annotation'])
 
@@ -11283,7 +11036,7 @@ def plot_ap_vs_lfp_detection_comparison(t_neuron, v_traces, t_lfp, lfp, myelin_m
         ax2.set_ylabel('Relative to Initial (x)', **NATURE_STYLE['axis_label'])
         ax2.set_xlabel('Phase', **NATURE_STYLE['axis_label'])
         ax2.grid(True, **NATURE_STYLE['grid_line'])
-        ax2.legend(loc='upper right', **NATURE_STYLE['legend'])
+        ax2.legend(**{**NATURE_STYLE['legend'], 'loc': 'upper right'})
 
         fig.suptitle(f'AP vs LFP Detection Comparison ({SIMULATION_STATE}) {title_suffix}', **NATURE_STYLE['main_title'], y=0.99)
         save_path = os.path.join(CURRENT_RUN_DIR, 'figures', 'visualizations', f'ap_vs_lfp_detection_comparison_{SIMULATION_STATE}')
@@ -11300,7 +11053,7 @@ def plot_ap_vs_lfp_detection_comparison(t_neuron, v_traces, t_lfp, lfp, myelin_m
         ax_bar.set_ylabel('Firing Rate (Hz)', **NATURE_STYLE['axis_label'])
         ax_bar.set_title('AP FR vs Spike FR by Phase', **NATURE_STYLE['subtitle'])
         ax_bar.grid(True, axis='y', **NATURE_STYLE['grid_line'])
-        ax_bar.legend(loc='upper right', **NATURE_STYLE['legend'])
+        ax_bar.legend(**{**NATURE_STYLE['legend'], 'loc': 'upper right'})
         bar_save_path = os.path.join(CURRENT_RUN_DIR, 'figures', 'visualizations', f'ap_vs_spike_fr_bar_{SIMULATION_STATE}')
         save_figure_dual_format(bar_save_path, dpi=300)
         plt.close(fig_bar)
@@ -12509,9 +12262,8 @@ def _rev_save_wrap_log(axons, neurons, cell_types):
     time_ms           (n_updates,)            time of each parameter update
     layers            (n_updates, n_axons)    wrap count of each axon (Quandt-Davis internodes,
                                               nodal gNa boost)
-    mech1_layers      (n_updates, n_axons)    wrap count used for the resting potential and the
-                                              initial segment of the same cell (separate draw;
-                                              -1 = not updated)
+    mech1_layers      (n_updates, n_axons)    independently logged at the resting potential/AIS update;
+                                              must equal the wrap count of that axon
     schaffer_layers   (n_updates,)            wrap count used for the ECS factor of the Schaffer
                                               synapses (one draw for the population)
     cell_type         (n_axons,)              'pyramidal' / 'interneuron'
@@ -12520,7 +12272,9 @@ def _rev_save_wrap_log(axons, neurons, cell_types):
     log = _REV_STATE.get('wrap_log') or []
     if not log:
         return None
-    idx = [i for i, ct in enumerate(cell_types) if ct in ('pyramidal', 'interneuron')][:len(axons)]
+    idx = [i for i, ct in enumerate(cell_types) if ct in ('pyramidal', 'interneuron')]
+    if len(idx) != len(axons) or any(cell_types[i] != ax.cell_type for i, ax in zip(idx, axons)):
+        raise RuntimeError("Axon order does not match network cell order")
     times = np.array([t for t, _ in log], dtype=float)
     layers = np.array([row for _, row in log], dtype=np.int16)
     mech1 = np.full(layers.shape, -1, dtype=np.int16)
@@ -12532,6 +12286,8 @@ def _rev_save_wrap_log(axons, neurons, cell_types):
                 mech1[k, j] = int(d[ci])
     sch = np.array([(-1 if v is None else int(v)) for _, v in (_REV_STATE.get('schaffer_layer_log') or [])],
                    dtype=np.int16)
+    if not np.array_equal(layers, mech1) or len(sch) != len(times) or np.any(sch < 2):
+        raise ValueError("Incomplete or inconsistent axon, cellular and Schaffer state logs")
     path = os.path.join(CURRENT_RUN_DIR, 'data', f'rev_wrap_counts_{SIMULATION_STATE}.npz')
     np.savez_compressed(path, time_ms=times, layers=layers, mech1_layers=mech1, schaffer_layers=sch,
                         cell_type=np.array([cell_types[i] for i in idx]),
@@ -12540,44 +12296,40 @@ def _rev_save_wrap_log(axons, neurons, cell_types):
     return path
 
 
-def _rev_save_raw_crossings(neurons, cell_types, thr=-20.0, rearm=-35.0):
+def _rev_save_raw_crossings(neurons, cell_types):
     """Revision: every action potential at the soma of the neurons and at the axon tip of the pyramidal cells, without
-    refractory period or merging (upward crossings of thr, counted again only after v fell below rearm), from the recorded
+    refractory period or merging (separate soma and terminal thresholds, same hysteresis), from the recorded
     traces (NEURON_VTRACES, NEURON_AXON_VTRACES) -> data/rev_raw_crossings_<state>.npz:
 
     soma_t, axon_t   concatenated times (ms) of all neurons, in the order of cell_index
     soma_n, axon_n   number of crossings per neuron (-1 = no trace; interneurons have no axon-tip trace)
     cell_index, cell_type
     """
-    def crossings(t, v):
-        above = v > thr
-        up = np.where(above[1:] & ~above[:-1])[0] + 1
-        out, last = [], None
-        for k in up:
-            if last is not None and not np.any(v[last:k] < rearm):
-                continue
-            out.append(float(t[k]))
-            last = k
-        return out
-
     idx = [i for i, ct in enumerate(cell_types) if ct in ('pyramidal', 'interneuron')]
     soma_t, soma_n, ax_t, ax_n = [], [], [], []
     for i in idx:
-        for store, times, counts in ((NEURON_VTRACES, soma_t, soma_n), (NEURON_AXON_VTRACES, ax_t, ax_n)):
+        for store, times, counts, thr in (
+            (NEURON_VTRACES, soma_t, soma_n, _protocol.SOMA_MV),
+            (NEURON_AXON_VTRACES, ax_t, ax_n, SECTION6_NETCON_RELEASE_THRESHOLD_MV),
+        ):
             rec = store.get(id(neurons[i]))
             if rec is None:
+                if store is NEURON_VTRACES or cell_types[i] == 'pyramidal':
+                    raise RuntimeError(f"Missing required voltage trace: cell {i}")
                 counts.append(-1)
                 continue
             t, v = np.asarray(rec['t']), np.asarray(rec['vec'])
-            n = min(t.size, v.size)
-            c = crossings(t[:n], v[:n])
+            if v.size < 2 or t.size != v.size or not np.isfinite(v).all():
+                raise RuntimeError(f"Incomplete raw crossings: cell {i}")
+            c = _detect_ap_times_ms(t, v, threshold_mV=thr,
+                                    hysteresis_mV=SECTION6_NETCON_HYSTERESIS_MV, hard_refrac_ms=0.0)
             times.extend(c)
             counts.append(len(c))
     path = os.path.join(CURRENT_RUN_DIR, 'data', f'rev_raw_crossings_{SIMULATION_STATE}.npz')
     np.savez_compressed(path, soma_t=np.asarray(soma_t, float), soma_n=np.asarray(soma_n, np.int32),
                         axon_t=np.asarray(ax_t, float), axon_n=np.asarray(ax_n, np.int32),
                         cell_index=np.asarray(idx, np.int32), cell_type=np.array([cell_types[i] for i in idx]),
-                        thr=thr, rearm=rearm)
+                        **{**_event_meta, 'hard_refractory_ms': 0.0})
     print(f"[REV] raw crossings of {len(idx)} neurons (soma {len(soma_t)}, axon tip {len(ax_t)}) -> {path}")
     return path
 
@@ -13009,7 +12761,7 @@ def main():
                 try:
                     update_schaffer_ecs_drive(myelin_manager, current_time)
                 except Exception as e:
-                    logging.debug(f"update_schaffer_ecs_drive: {type(e).__name__}: {e}")
+                    raise RuntimeError(f"Incomplete Schaffer update at {current_time} ms") from e
             try:
                 _REV_STATE['mech1_layer_log'].append(
                     (float(current_time), dict(_REV_STATE.get('_mech1_layers_now') or {})))
@@ -13167,14 +12919,8 @@ def main():
             except Exception as e:
                 print(f"[WARNING] Failed to finalize trace chunk: {e}")
 
-        try:
-            _rev_save_wrap_log(axons, neurons, cell_types)
-        except Exception as _e:
-            print(f"[REV] could not save the wrap-count log: {type(_e).__name__}: {_e}")
-        try:
-            _rev_save_raw_crossings(neurons, cell_types)
-        except Exception as _e:
-            print(f"[REV] could not save the raw crossings: {type(_e).__name__}: {_e}")
+        _rev_save_wrap_log(axons, neurons, cell_types)
+        _rev_save_raw_crossings(neurons, cell_types)
 
         print("\nAnalyzing and visualizing results...")
 
@@ -13250,21 +12996,10 @@ def main():
             plot_myelin_index_evolution(myelin_manager)
             plot_tracked_myelin_indices_publication_separate(myelin_manager)
 
-        try:
-            print("\n[FR-index] 计算 FR(t) 与 myelin index(t) 的相关/最佳滞后...")
-            compute_fr_index_phase_analysis(
-                neurons, cell_types, myelin_manager, total_time)
-        except Exception as e:
-            print(f"[FR-index] 分析失败: {type(e).__name__}: {e}")
-
-        _s6_spike_trains = None
-        try:
-            _s6_spike_trains = _build_spikes_by_type(neurons, cell_types)
-            print(f"[spike_lfp_metrics] pre-extracted spikes: "
-                  f"pyr={len(_s6_spike_trains['pyramidal'])} "
-                  f"int={len(_s6_spike_trains['interneuron'])}")
-        except Exception as e:
-            print(f"[spike_lfp_metrics] pre-extract failed: {type(e).__name__}: {e}")
+        # One event extraction drives both MAT files, the time course and spike/LFP metrics.
+        _s6_spike_trains = _build_spikes_by_type(neurons, cell_types)
+        compute_fr_index_phase_analysis(neurons, cell_types, myelin_manager, total_time,
+                                        precomputed_spikes=_s6_spike_trains)
 
         # Plot membrane potential curves
         # Find cells of each type
@@ -13504,7 +13239,7 @@ def main():
                     if _s6_spike_trains is not None:
                         _spk_save_path = os.path.join(CURRENT_RUN_DIR, "data",
                                                         f'spikes_by_type_{SIMULATION_STATE}.mat')
-                        _spk_dict = {}
+                        _spk_dict = dict(_event_meta)
                         for ct, sl in _s6_spike_trains.items():
                             _spk_dict[f"spikes_{ct}_ms"] = np.asarray(
                                 np.concatenate(sl) if len(sl) else np.array([]), dtype=float)
@@ -13832,8 +13567,10 @@ def run_cli():
                 network_seed=_rev_net_seed, schaffer_seed=_rev_sch_seed,
                 total_time_ms=float(SIMULATION_PARAMS['total_time']), dt_ms=float(SIMULATION_PARAMS['dt']),
                 num_cells=int(SIMULATION_PARAMS['num_neurons']),
+                event_detection=dict(_event_meta),
                 schaffer=dict(rate_hz=float(SCHAFFER_ECS_RATE_HZ), weight_uS=float(SCHAFFER_ECS_WEIGHT),
-                              syn_per_pyr=int(SCHAFFER_ECS_SYN_PER_PYR)),
+                              syn_per_pyr=int(SCHAFFER_ECS_SYN_PER_PYR),
+                              syn_per_interneuron=6 if _rev_flags.schaffer_to_interneurons() else 0),
                 recurrent_scale={f'{a}->{b}': float(v) for (a, b), v in RECURRENT_WEIGHT_SCALE_BY_TYPE.items()},
             )
             try:

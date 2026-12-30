@@ -5,13 +5,30 @@ Per arm and connection: thr50 / thr100 (smallest wrap count from which at least 
 import glob
 import json
 import os
+from pathlib import Path
 import pickle
 import re
 import sys
 from statistics import mean
 
 RUNS = os.environ.get("RESULTS", "results")
-SHOW = {"P-P": (4, 6, 16), "P-I": (4, 16), "I-P": (2, 3, 4, 8), "I-I": (2, 4, 8)}
+SHOW = {"P-P": (4, 5, 6, 16), "P-I": (4, 5, 6, 16), "I-P": (2, 3, 4, 8), "I-I": (2, 4, 8)}
+
+
+def read_trial(path):
+    path = Path(path)
+    marker = json.loads((path.parents[3] / "verified.json").read_text())
+    record = json.loads(path.with_name("rev_manifest.json").read_text())
+    if (marker["kind"] != "production" or marker["protocol"] != record["switches"]["protocol"]
+            or marker["code"] != record["environment"]["NIMG_REV_CODE_DIGEST"]
+            or marker["geometry"] != record["environment"]["NIMG_REV_GEOMETRY_DIGEST"]):
+        raise ValueError(f"Unverified trial: {path}")
+    with path.open("rb") as f:
+        d = pickle.load(f)
+    ok = record["synaptic_transmission_success"]
+    if not isinstance(ok, bool) or d["synaptic_transmission_success"] != ok:
+        raise ValueError(f"Inconsistent success flag: {path}")
+    return ok, float(d["single_psp_amplitude"]) if ok else 0.0, record["conduction"]["peak_last_node_mV"]
 
 
 def collect(root):
@@ -20,13 +37,14 @@ def collect(root):
         m = re.search(r"layer_(\d+)_([a-z])_([a-z]).*repeat_(\d+)", f)
         if not m:
             continue
-        try:
-            d = pickle.load(open(f, "rb"))
-        except Exception:
-            continue
-        ok = str(d.get("synaptic_transmission_success")).lower() in ("true", "1", "1.0")
-        psp = d.get("single_psp_amplitude")
-        tab.setdefault((f"{m.group(2).upper()}-{m.group(3).upper()}", int(m.group(1))), {})[int(m.group(4))] = (ok, psp)
+        ok, psp, _ = read_trial(f)
+        group = tab.setdefault((f"{m.group(2).upper()}-{m.group(3).upper()}", int(m.group(1))), {})
+        key = int(m.group(4))
+        if key in group:
+            raise ValueError(f"Duplicate repeat {key}: {f}")
+        group[key] = (ok, psp)
+    if not tab or any(set(v) != set(range(1, 9)) for v in tab.values()):
+        raise ValueError(f"Expected 8 verified repeats in every condition of {root}")
     return tab
 
 

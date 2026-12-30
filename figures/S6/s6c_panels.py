@@ -322,7 +322,7 @@ def fig_d_threshold(d, out):
     gs = row_grid(fig, 2, 0.12 * 3.4, 0.02 * 3.4, 0.30, top=0.78, bottom=0.22)
     ax = fig.add_subplot(gs[0])
     w = np.arange(17)
-    ax.axvspan(1.5, 3.5, color="0.90", lw=0, zorder=0)
+    ax.axvspan(1.5, 4.5, color="0.90", lw=0, zorder=0)          # 2-4 wraps: 0/8 in the two-cell model
     for k, p in enumerate(("degradation", "recovery")):
         m = ax_rate[p]
         n = np.isfinite(m).sum(0)

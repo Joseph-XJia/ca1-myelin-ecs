@@ -36,9 +36,8 @@ import numpy as np
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
-REV = HERE.parents[2]
-# S3_SRC: the 15 C production is figures_data/s3_prod_hh15 (16 repeats)
-SRC = Path(os.environ.get("S3_SRC", REV / "figures_data" / "s3_prod_geom"))
+REV = HERE.parents[1]
+SRC = Path(os.environ.get("S3_SRC", REV / "results/ca1-only-soma-20-terminal0-v1/production/static/baseline"))
 MERGED = SRC / "merged" / "myelin_wraps_gradient"
 CSV = MERGED / "neuron_specific_myelin_complete_summary.MERGED_final.csv"
 RAW = REV / "figures_rev" / "_s3_raw"
@@ -73,6 +72,13 @@ def merge() -> pd.DataFrame:
     for f in sorted(glob.glob(str(SRC / "prod_r[0-9]*" / "myelin_wraps_gradient" / "layer_*" / "repeat_*" / "metrics.pkl"))):
         k = int(re.search(r"prod_r(\d+)", f).group(1))
         layer_dir = Path(f).parent.parent.name
+        proof = json.loads((Path(f).parents[3] / "verified.json").read_text())
+        record = json.loads(Path(f).with_name("rev_manifest.json").read_text())
+        env = record["environment"]
+        if (proof["kind"] != "production" or env["NIMG_REV_ARM"] != "baseline"
+                or proof["code"] != env["NIMG_REV_CODE_DIGEST"] or proof["geometry"] != env["NIMG_REV_GEOMETRY_DIGEST"]
+                or record["netcon_release_threshold_mV"] != 0):
+            raise ValueError(f"Not a verified baseline trial: {f}")
         with open(f, "rb") as fh:
             d = pickle.load(fh)
         d = {key: v for key, v in d.items() if key != "vf_json" and not key.startswith("vp_")}
@@ -88,16 +94,15 @@ def merge() -> pd.DataFrame:
                 os.link(npz, dst)
             except OSError:
                 shutil.copy2(npz, dst)
+    if len(rows) != 272:
+        raise ValueError(f"Expected 272 complete baseline trials, found {len(rows)}")
     df = pd.DataFrame(rows)
     present = df["psp_present"].fillna(False).astype(bool) & (pd.to_numeric(df["single_psp_amplitude"], errors="coerce").abs() > 0.1)
     for col in GATE_COLUMNS:
         df[f"{col}_gated"] = pd.to_numeric(df[col], errors="coerce").where(present, other=np.nan)
-    # column order of the submitted merged table (first version, Section_3\results\Section_3_repeated_simulation_csds_cloud_
-    # 20260717_012706\myelin_wraps_gradient\neuron_specific_myelin_complete_summary.MERGED_final.csv), header saved
-    sub_cols = (HERE / "_merged_final_columns.txt").read_text(encoding="utf-8").strip().split(",")
-    missing = [c for c in sub_cols if c not in df.columns]
-    assert not missing, missing
-    df = df[sub_cols + [c for c in df.columns if c not in sub_cols]]
+    # All readers select by name; no dependency on a missing old table header.
+    if df.duplicated(["connection_type", "myelin_layers", "repeat"]).any():
+        raise ValueError("Duplicate S3 measurement")
     df.to_csv(CSV, index=False)
     print(f"merged {len(df)} rows -> {CSV}")
     print(df.groupby(["connection_type", "myelin_layers"]).size().unstack(0).fillna(0).astype(int).to_string())
@@ -165,9 +170,7 @@ def main() -> int:
 
     MERGED.mkdir(parents=True, exist_ok=True)
     merge()
-    if RAW.exists():
-        shutil.rmtree(RAW)
-    RAW.mkdir(parents=True)
+    RAW.mkdir(parents=True, exist_ok=False)
     patch(HERE / "figure3b_combo_epsp.py")
     bad = render(RAW, audit=False)
     for folder in ("Fig3", "SuppFig3", "S3_extra"):
